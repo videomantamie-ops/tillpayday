@@ -105,10 +105,10 @@ export default function App() {
               onOpenNightOut={() => setTab('nightout')}
               onOpenShare={() => setShareOpen(true)}
               onSortPayday={() => setSorterOpen(true)}
-              onNewPayday={() => setNewPaydayOpen(true)}
               onOpenSms={() => setSmsOpen(true)}
               onHideProtected={app.setHideProtectedMoney}
               onLogSpend={app.logSpend}
+              onSetBudget={app.setCategoryBudget}
             />
           ) : tab === 'pay' ? (
             <PayTab
@@ -141,6 +141,8 @@ export default function App() {
               onDeleteSpace={app.deleteSpace}
               onOpenNightOut={() => setTab('nightout')}
               onOpenPay={() => setTab('pay')}
+              hideProtected={app.state.hideProtectedMoney}
+              onHideProtected={app.setHideProtectedMoney}
             />
           )}
         </main>

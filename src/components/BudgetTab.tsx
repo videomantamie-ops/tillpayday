@@ -15,6 +15,8 @@ type Props = {
   onDeleteSpace: (id: string) => void
   onOpenNightOut: () => void
   onOpenPay: () => void
+  hideProtected: boolean
+  onHideProtected: (hide: boolean) => void
 }
 
 export function BudgetTab({
@@ -27,6 +29,8 @@ export function BudgetTab({
   onDeleteSpace,
   onOpenNightOut,
   onOpenPay,
+  hideProtected,
+  onHideProtected,
 }: Props) {
   const [budgetDrafts, setBudgetDrafts] = useState<Partial<Record<BudgetCategory, string>>>({})
   const [cushionDraft, setCushionDraft] = useState<string | null>(null)
@@ -73,6 +77,14 @@ export function BudgetTab({
 
   return (
     <div className="tab-page">
+      <label className="toggle-row panel">
+        <span>Hide protected money</span>
+        <input
+          type="checkbox"
+          checked={hideProtected}
+          onChange={(event) => onHideProtected(event.target.checked)}
+        />
+      </label>
       <section className="spaces-strip" aria-label="Leftover compartments">
         {compartmentViews(state).map((item) => (
           <article key={`comp-${item.id}`} className="space-card">

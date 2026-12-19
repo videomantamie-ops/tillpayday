@@ -33,7 +33,7 @@ const NOTES: Record<CurrencyCode, { min: number; note: NoteStyle }[]> = {
     { min: 0, note: { label: '£5', ink: '#0D9488', mid: '#2DD4BF', wash: '#CCFBF1' } },
   ],
   EUR: [
-    { min: 60, note: { label: '€200', ink: '#CA8A04', mid: '#FACC15', wash: '#FEF9C3' } },
+    { min: 60, note: { label: '€200', ink: '#16A34A', mid: '#4ADE80', wash: '#DCFCE7' } },
     { min: 45, note: { label: '€100', ink: '#16A34A', mid: '#4ADE80', wash: '#DCFCE7' } },
     { min: 30, note: { label: '€50', ink: '#EA580C', mid: '#FB923C', wash: '#FFEDD5' } },
     { min: 18, note: { label: '€20', ink: '#2563EB', mid: '#60A5FA', wash: '#DBEAFE' } },
