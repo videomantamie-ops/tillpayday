@@ -89,10 +89,15 @@ export function ringColor(percent: number): string {
   return '#DC2626'
 }
 
-export function previousPaydayISO(paydayDate: string): string {
+export function previousPaydayISO(paydayDate: string, now = new Date()): string {
   const date = parseISODate(paydayDate)
   if (!date) return paydayDate
-  return toISODate(new Date(date.getFullYear(), date.getMonth() - 1, date.getDate()))
+  let previous = new Date(date.getFullYear(), date.getMonth() - 1, date.getDate())
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  while (previous.getTime() > today.getTime()) {
+    previous = new Date(previous.getFullYear(), previous.getMonth() - 1, previous.getDate())
+  }
+  return toISODate(previous)
 }
 
 export function runwayProgress(paydayDate: string, now = new Date()): number {
@@ -105,7 +110,7 @@ export function runwayProgress(paydayDate: string, now = new Date()): number {
 export function paydayEstimate(state: AppState, snapshot: Snapshot, extraSpend = 0): number {
   const pool = clampMoney(snapshot.pool - extraSpend)
   const start = previousPaydayISO(state.paydayDate)
-  const cycleElapsed = Math.max(1, -daysUntil(start) || 1)
+  const cycleElapsed = Math.max(1, -daysUntil(start))
   const avgDaily = state.spends.length === 0 ? 0 : snapshot.allSpent / cycleElapsed
   const projected = clampMoney(avgDaily * Math.max(0, snapshot.daysLeft))
   return clampMoney(pool - projected)
