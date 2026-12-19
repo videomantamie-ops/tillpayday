@@ -63,8 +63,11 @@ export default function App() {
             {banner}
           </div>
         )}
-        <header className="topbar">
-          <p className="brand">TillPayday</p>
+        <header className="topbar kit-topbar">
+          <div className="brand-lockup">
+            <span className="brand-mark">T<i /></span>
+            <p className="brand">TillPayday</p>
+          </div>
           <label className="currency-switch">
             <span className="sr-only">Currency</span>
             <select
@@ -92,32 +95,21 @@ export default function App() {
               key={homeEpoch}
               state={app.state}
               snapshot={app.snapshot}
-              onLoadDemo={() => {
-                app.loadDemo()
-                setHomeEpoch((value) => value + 1)
-              }}
-              onLoadSalaryDemo={() => {
-                app.loadSalaryDemo()
-                setHomeEpoch((value) => value + 1)
-              }}
-              onReset={() => setConfirmReset(true)}
               onOpenPay={() => setTab('pay')}
               onOpenNightOut={() => setTab('nightout')}
-              onOpenShare={() => setShareOpen(true)}
-              onSortPayday={() => setSorterOpen(true)}
-              onOpenSms={() => setSmsOpen(true)}
-              onHideProtected={app.setHideProtectedMoney}
               onLogSpend={app.logSpend}
               onSetBudget={app.setCategoryBudget}
+              onConfirmSms={(input) => {
+                app.confirmBankSpend({ amount: input.amount, category: input.category, note: input.note })
+                fireSpendAlert(input.merchant, input.amount, input.compartment as SmsCompartment)
+              }}
             />
           ) : tab === 'pay' ? (
             <PayTab
               state={app.state}
               snapshot={app.snapshot}
-              onAdd={app.addBill}
-              onUpdate={app.updateBill}
-              onDelete={app.deleteBill}
               onMarkPaid={app.markBillPaid}
+              onTogglePaid={app.toggleBillPaid}
               onNewPayday={() => setNewPaydayOpen(true)}
             />
           ) : tab === 'nightout' ? (
@@ -127,6 +119,7 @@ export default function App() {
               lockActive={app.lockActive}
               onSetCap={app.setNightCap}
               onSetTitle={app.setLimiterTitle}
+              onSetCooldown={app.setLimiterCooldown}
               onEnableLock={app.enableNightLock}
               onSimulate={app.simulateCharge}
             />
@@ -134,15 +127,8 @@ export default function App() {
             <BudgetTab
               state={app.state}
               snapshot={app.snapshot}
-              onSetBudget={app.setCategoryBudget}
-              onSetCushion={app.setJanCushion}
-              onAddSpace={app.addSpace}
-              onUpdateSpace={app.updateSpace}
-              onDeleteSpace={app.deleteSpace}
-              onOpenNightOut={() => setTab('nightout')}
-              onOpenPay={() => setTab('pay')}
-              hideProtected={app.state.hideProtectedMoney}
               onHideProtected={app.setHideProtectedMoney}
+              onSortPayday={app.sortPaydayIntoSpaces}
             />
           )}
         </main>

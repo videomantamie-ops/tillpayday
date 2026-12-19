@@ -55,6 +55,7 @@ export type NightOutState = {
   cap: number
   spent: number
   lockUntil: number | null
+  cooldownMs: number
   charges: NightCharge[]
 }
 
@@ -64,6 +65,8 @@ export type CustomSpace = {
   id: string
   name: string
   target: number
+  saved: number
+  share: number
   protected: boolean
 }
 

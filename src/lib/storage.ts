@@ -119,6 +119,8 @@ function sanitizeSpace(raw: unknown): CustomSpace | null {
     id: asString(space.id, `space_${Math.random().toString(36).slice(2, 8)}`),
     name,
     target: Math.max(0, asNumber(space.target)),
+    saved: Math.max(0, asNumber(space.saved, asNumber(space.target))),
+    share: Math.max(0, asNumber(space.share)),
     protected: space.protected !== false,
   }
 }
@@ -172,6 +174,7 @@ export function sanitizeState(raw: unknown): AppState {
       cap: Math.max(0, asNumber(night.cap)),
       spent: Math.max(0, asNumber(night.spent)),
       lockUntil,
+      cooldownMs: Math.max(60_000, asNumber((night as { cooldownMs?: number }).cooldownMs, 24 * 60 * 60 * 1000)),
       charges: Array.isArray(night.charges)
         ? night.charges.map(sanitizeCharge).filter((charge): charge is NightCharge => Boolean(charge))
         : [],

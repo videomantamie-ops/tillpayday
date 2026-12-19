@@ -28,9 +28,7 @@ export function billsProtectedAmount(state: AppState): number {
 }
 
 export function protectedTotal(state: AppState): number {
-  return clampMoney(
-    billsProtectedAmount(state) + Math.max(0, state.janCushion) + customProtectedTotal(state.spaces),
-  )
+  return clampMoney(billsProtectedAmount(state) + Math.max(0, state.janCushion))
 }
 
 export function spendablePool(state: AppState): number {

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { toISODate } from '../lib/dates'
 import { compartmentViews } from '../lib/compartments'
 import {
   cashPercent,
@@ -11,6 +12,7 @@ import {
   stackCount,
 } from '../lib/cash'
 import { formatDaily, formatMoney, parseAmount } from '../lib/money'
+import { parseBankSms } from '../lib/sms'
 import type { AppState, BudgetCategory, Snapshot, SpendCategory } from '../types'
 import { BanknoteStack } from './BanknoteStack'
 import { CashRing } from './CashRing'
@@ -19,180 +21,126 @@ import { BasketIcon, DrumstickIcon, HouseIcon, PumpIcon } from './PayIcon'
 type Props = {
   state: AppState
   snapshot: Snapshot
-  onLoadDemo: () => void
-  onLoadSalaryDemo: () => void
-  onReset: () => void
   onOpenPay: () => void
   onOpenNightOut: () => void
-  onOpenShare: () => void
-  onSortPayday: () => void
-  onOpenSms: () => void
-  onHideProtected: (hide: boolean) => void
   onLogSpend: (input: { amount: number; category: SpendCategory; note?: string }) => { ok: boolean; reason?: string }
   onSetBudget: (category: BudgetCategory, amount: number) => void
+  onConfirmSms: (input: { amount: number; category: SpendCategory; note: string; merchant: string; compartment: string }) => void
 }
+
+const SMS_CHIPS = [
+  { label: 'Engen', sms: 'FNB: R650.00 paid at ENGEN. Avail bal R7,251.00' },
+  { label: 'BP', sms: 'FNB: R480.00 paid at BP WELKOM. Avail bal R7,421.00' },
+  { label: 'Checkers', sms: 'Capitec: R920.00 spent at CHECKERS GOLDFIELDS' },
+  { label: 'KFC', sms: 'Nedbank: R240.00 spent at KFC WELKOM' },
+]
 
 export function HomeTab({
   state,
   snapshot,
-  onLoadDemo,
-  onLoadSalaryDemo,
-  onReset,
   onOpenPay,
   onOpenNightOut,
-  onOpenShare,
-  onSortPayday,
-  onOpenSms,
-  onHideProtected,
   onLogSpend,
   onSetBudget,
+  onConfirmSms,
 }: Props) {
   const hideProtected = state.hideProtectedMoney
   const [whatIf, setWhatIf] = useState(0)
   const [whatIfOpen, setWhatIfOpen] = useState(false)
-  const [smsOpen, setSmsOpen] = useState(false)
   const [sheet, setSheet] = useState<string | null>(null)
   const [spendRaw, setSpendRaw] = useState('')
   const [budgetRaw, setBudgetRaw] = useState('')
-  const [flash, setFlash] = useState('')
-
+  const [smsRaw, setSmsRaw] = useState(SMS_CHIPS[0].sms)
   const percent = cashPercent(state, snapshot, whatIf)
   const note = noteFor(state.currency, percent)
   const estimate = paydayEstimate(state, snapshot, whatIf)
   const progress = runwayProgress(state.paydayDate)
-  const tips = coachTips(state, snapshot, state.currency)
+  const tips = coachTips(state, snapshot, state.currency).slice(0, 3)
   const compartments = compartmentViews(state)
-  const rentBill = state.bills.find((bill) => bill.kind === 'rent') ?? state.bills[0]
-  const [dayOfMonth] = useState(() => new Date().getDate())
-  const daysLabel = snapshot.paydayPassed
-    ? 'Payday passed'
-    : snapshot.paydayToday
-      ? 'Payday is today'
-      : `${snapshot.daysLeft} days left till payday`
+  const rentBill = state.bills.find((bill) => bill.kind === 'rent')
+  const parsed = parseBankSms(smsRaw)
+  const daysLeft = snapshot.paydayPassed ? 0 : snapshot.daysLeft
+  const [todayISO] = useState(() => toISODate(new Date()))
 
   const cards = useMemo(() => {
     const fuel = compartments.find((item) => item.id === 'fuel')
     const takeaways = compartments.find((item) => item.id === 'takeaways')
     const groceries = compartments.find((item) => item.id === 'groceries')
     return [
-      {
-        id: 'rent',
-        name: 'Rent',
-        status: rentBill?.paid ? 'Paid' : `${formatMoney(rentBill?.amount ?? 0, state.currency)} due`,
-        tone: 'blue',
-        icon: HouseIcon,
-      },
-      {
-        id: 'fuel',
-        name: 'Fuel',
-        status: `${formatMoney(Math.max(0, fuel?.left ?? 0), state.currency)} left`,
-        tone: 'orange',
-        icon: PumpIcon,
-      },
-      {
-        id: 'takeaways',
-        name: 'Takeaways',
-        status: `${formatMoney(Math.max(0, takeaways?.left ?? 0), state.currency)} left`,
-        tone: 'amber',
-        icon: DrumstickIcon,
-      },
-      {
-        id: 'groceries',
-        name: 'Groceries',
-        status: `${formatMoney(Math.max(0, groceries?.left ?? 0), state.currency)} left`,
-        tone: 'green',
-        icon: BasketIcon,
-      },
+      { id: 'rent', name: 'Rent', spent: rentBill?.paid ? rentBill.amount : 0, of: rentBill?.amount ?? 0, tone: 'blue', icon: HouseIcon },
+      { id: 'fuel', name: 'Fuel', spent: fuel?.spent ?? 0, of: fuel?.allocated ?? 0, tone: 'peach', icon: PumpIcon },
+      { id: 'takeaways', name: 'Takeaways', spent: takeaways?.spent ?? 0, of: takeaways?.allocated ?? 0, tone: 'amber', icon: DrumstickIcon },
+      { id: 'groceries', name: 'Groceries', spent: groceries?.spent ?? 0, of: groceries?.allocated ?? 0, tone: 'mint', icon: BasketIcon },
     ]
-  }, [compartments, rentBill, state.currency])
+  }, [compartments, rentBill])
 
   function logCard() {
     if (!sheet || sheet === 'rent') return
     const amount = parseAmount(spendRaw)
-    if (amount === null || amount <= 0) {
-      setFlash('Enter a spend amount first.')
-      return
-    }
+    if (amount === null || amount <= 0) return
     const category: SpendCategory = sheet === 'fuel' ? 'transport' : sheet === 'takeaways' ? 'nightout' : 'groceries'
     const result = onLogSpend({ amount, category, note: sheet })
-    if (!result.ok) {
-      setFlash(result.reason ?? 'Could not log that spend.')
-      return
+    if (result.ok) {
+      setSpendRaw('')
+      setSheet(null)
     }
-    setSpendRaw('')
-    setSheet(null)
-    setFlash(`Logged ${formatMoney(amount, state.currency)}.`)
   }
 
   function saveBudget() {
     if (!sheet || sheet === 'rent') return
-    const amount = parseAmount(budgetRaw)
     const category: BudgetCategory = sheet === 'fuel' ? 'transport' : sheet === 'takeaways' ? 'nightout' : 'groceries'
-    onSetBudget(category, amount ?? 0)
+    onSetBudget(category, parseAmount(budgetRaw) ?? 0)
     setBudgetRaw('')
-    setFlash('Budget updated.')
   }
 
   return (
-    <div className="tab-page concept-home">
-      <section className="hero-card runway-hero">
-        <div className="balance-row">
+    <div className="tab-page kit-page">
+      <section className="kit-card hero-kit">
+        <div className="hero-kit-top">
           <div>
-            <p className="balance-label">Balance</p>
-            <p className="balance-figure money">
-              {hideProtected ? '••••' : formatMoney(state.balance, state.currency)}
-            </p>
+            <p className="kit-muted">Remaining balance</p>
+            <p className="kit-balance money">{hideProtected ? '••••' : formatMoney(state.balance, state.currency)}</p>
+            <span className={`kit-est ${estimate >= 0 ? 'is-good' : 'is-bad'}`}>
+              📅 Est. next payday {estimate >= 0 ? '+' : '-'}
+              {formatMoney(Math.abs(estimate), state.currency)} {estimate >= 0 ? 'left' : 'short'}
+            </span>
           </div>
-          <span className={`estimate-pill ${estimate >= 0 ? 'is-good' : 'is-bad'}`}>
-            {estimate >= 0
-              ? `↗ Est. next payday: +${formatMoney(estimate, state.currency)}`
-              : `Est. next payday: -${formatMoney(Math.abs(estimate), state.currency)}`}
-          </span>
+          <div className="days-badge">
+            <strong>{daysLeft}</strong>
+            <span>days till</span>
+            <span>payday</span>
+          </div>
         </div>
-        <p className="days-strip">{daysLabel}</p>
 
-        <div className="concept-runway" aria-label="Payday runway">
-          <div className="concept-runway-track">
-            <span className="milestone-dot" />
-            <span className="milestone-dot" />
-            <i style={{ left: `${progress * 100}%`, width: `${Math.max(0, 100 - progress * 100)}%` }} />
-            <b className="runway-node start">
-              <CalendarMark />
-            </b>
-            <b className="runway-node today" style={{ left: `${progress * 100}%` }}>
-              <span />
-            </b>
-            <b className="runway-node end">
-              <PlaneMark />
-            </b>
+        <div className="kit-runway">
+          <div className="kit-runway-bar">
+            <i style={{ width: `${progress * 100}%` }} />
+            <b className="kit-dot start" />
+            <b className="kit-today" style={{ left: `${Math.min(94, Math.max(6, progress * 100))}%` }} />
+            <b className="kit-dot end" />
           </div>
-          <div className="concept-runway-labels">
-            <span>
-              <strong>{formatDayMonth(previousPaydayISO(state.paydayDate))}</strong>
-              <em>(Payday)</em>
-            </span>
-            <span>
-              <strong>Today</strong>
-              <em>(Day {dayOfMonth})</em>
-            </span>
-            <span>
-              <strong>{formatDayMonth(state.paydayDate)}</strong>
-              <em>(Next Payday)</em>
-            </span>
+          <div className="kit-runway-labels">
+            <span>Payday · {formatDayMonth(previousPaydayISO(state.paydayDate))}</span>
+            <span>Today · {formatDayMonth(todayISO)}</span>
+            <span>Next payday · {formatDayMonth(state.paydayDate)}</span>
           </div>
         </div>
 
         <div className="cash-split">
-          <BanknoteStack note={note} count={stackCount(percent)} caption={`${note.label} stack`} />
-          <CashRing percent={percent} />
+          <BanknoteStack note={note} count={stackCount(percent)} caption={`• ${note.label} notes`} />
+          <div className="kit-ring-wrap">
+            <CashRing percent={percent} />
+            <p>Cash remaining</p>
+          </div>
         </div>
 
-        <button type="button" className="spend-toggle" onClick={() => setWhatIfOpen((open) => !open)}>
-          Test a spend {whatIfOpen ? '▴' : '▾'}
+        <button type="button" className="whatif-toggle" onClick={() => setWhatIfOpen((open) => !open)}>
+          <span>✨ What if I spend?</span>
+          <span>{whatIfOpen ? '⌃' : '⌄'}</span>
         </button>
         {whatIfOpen && (
           <label className="whatif">
-            <span>What if I spend? {formatMoney(whatIf, state.currency)}</span>
+            <span>{formatMoney(whatIf, state.currency)}</span>
             <input
               type="range"
               min={0}
@@ -201,160 +149,105 @@ export function HomeTab({
               value={whatIf}
               onChange={(event) => setWhatIf(Number(event.target.value))}
             />
-            {whatIf > 0 && (
-              <button type="button" className="text-btn" onClick={() => setWhatIf(0)}>
-                Reset spend test
-              </button>
-            )}
           </label>
         )}
       </section>
 
-      <div className="icon-grid concept-grid">
+      <div className="kit-grid">
         {cards.map((card) => {
           const Icon = card.icon
+          const ratio = card.of > 0 ? Math.min(100, (card.spent / card.of) * 100) : 0
           return (
             <button
               key={card.id}
               type="button"
-              className={`icon-card concept-card tone-${card.tone}`}
-              onClick={() => {
-                if (card.id === 'rent') onOpenPay()
-                else {
-                  setSheet(card.id)
-                  setSpendRaw('')
-                  setBudgetRaw('')
-                }
-              }}
+              className={`kit-cat tone-${card.tone}`}
+              onClick={() => (card.id === 'rent' ? onOpenPay() : setSheet(card.id))}
             >
-              <span className="icon-badge">
-                <Icon size={30} />
-              </span>
+              <span className="kit-cat-icon"><Icon size={22} /></span>
               <strong>{card.name}</strong>
-              <em className="money">{hideProtected ? '••••' : `• ${card.status}`}</em>
+              <p>
+                <b className="money">{hideProtected ? '••••' : formatMoney(card.spent, state.currency)}</b>
+                <span> of {hideProtected ? '••••' : formatMoney(card.of, state.currency)}</span>
+              </p>
+              <i className="kit-bar"><em style={{ width: `${ratio}%` }} /></i>
             </button>
           )
         })}
       </div>
 
-      <label className="toggle-row subtle-toggle">
-        <span>Hide protected</span>
-        <input
-          type="checkbox"
-          checked={hideProtected}
-          onChange={(event) => onHideProtected(event.target.checked)}
-        />
-      </label>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Payday Survival & Saving Plan</h2>
-          <p>
-            {daysLabel} · safe daily cap {formatDaily(snapshot.daily, state.currency)}
-          </p>
+      <section className="kit-card">
+        <div className="coach-head">
+          <span className="coach-shield">🛡</span>
+          <h2>Survival & Saving Coach</h2>
         </div>
-        <ul className="coach-list">
+        <div className="safe-callout">
+          <span>Safe to spend each day</span>
+          <strong className="money">{formatDaily(snapshot.daily, state.currency)}</strong>
+          <p>for the next {daysLeft} days, after bills still due</p>
+        </div>
+        <ul className="kit-tips">
           {tips.map((tip) => (
-            <li key={tip}>{tip}</li>
+            <li key={tip}><span>💡</span>{tip}</li>
           ))}
         </ul>
-        <div className="home-action-row">
-          <button type="button" className="btn btn-secondary" onClick={onOpenPay}>
-            Pay / EFT
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={onOpenNightOut}>
-            Set a Limiter
+        <button type="button" className="text-btn" onClick={onOpenNightOut}>Set a Limiter</button>
+
+        <div className="sms-block">
+          <h3>Bank-SMS auto-categoriser</h3>
+          <p className="kit-muted">Paste a bank SMS or try a sample.</p>
+          <div className="chip-row">
+            {SMS_CHIPS.map((chip) => (
+              <button key={chip.label} type="button" className={`chip ${smsRaw === chip.sms ? 'is-active' : ''}`} onClick={() => setSmsRaw(chip.sms)}>
+                {chip.label}
+              </button>
+            ))}
+          </div>
+          <textarea className="sms-input" rows={3} value={smsRaw} onChange={(event) => setSmsRaw(event.target.value)} />
+          {parsed && (
+            <p className="sms-preview">
+              {parsed.merchant} → [{parsed.label}] · {formatMoney(parsed.amount, state.currency)}
+            </p>
+          )}
+          <button
+            type="button"
+            className="kit-soft-btn"
+            disabled={!parsed}
+            onClick={() => {
+              if (!parsed) return
+              onConfirmSms({
+                amount: parsed.amount,
+                category: parsed.category,
+                note: parsed.merchant,
+                merchant: parsed.merchant,
+                compartment: parsed.compartment,
+              })
+            }}
+          >
+            {parsed ? `Log ${formatMoney(parsed.amount, state.currency)} to ${parsed.label}` : 'Log spend'}
           </button>
         </div>
       </section>
 
-      <section className="panel">
-        <button type="button" className="accordion" onClick={() => setSmsOpen((open) => !open)}>
-          <div>
-            <h2>Quick Bank-SMS Test</h2>
-            <p>Paste a bank SMS or try a demo merchant.</p>
-          </div>
-          <span>{smsOpen ? 'Hide' : 'Open'}</span>
-        </button>
-        {smsOpen && (
-          <button type="button" className="btn btn-primary" onClick={onOpenSms}>
-            Log / Parse Bank SMS
-          </button>
-        )}
-      </section>
-
-      <section className="panel actions-panel">
-        <button type="button" className="btn btn-secondary" onClick={onSortPayday}>
-          Sort Payday
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onOpenShare}>
-          Share survival card
-        </button>
-        <button type="button" className="btn btn-secondary" onClick={onLoadSalaryDemo}>
-          Salary Demo (R35,000)
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onLoadDemo}>
-          Load Demo December Scenario
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onReset}>
-          Reset
-        </button>
-      </section>
-
-      {sheet && sheet !== 'rent' && (
+      {sheet && (
         <div className="sheet-backdrop" role="presentation" onClick={() => setSheet(null)}>
           <div className="eft-sheet" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
             <div className="sheet-handle" />
             <h2>{sheet === 'fuel' ? 'Fuel' : sheet === 'takeaways' ? 'Takeaways' : 'Groceries'}</h2>
             <label className="field">
               <span>Log a spend</span>
-              <input
-                inputMode="decimal"
-                value={spendRaw}
-                onChange={(event) => setSpendRaw(event.target.value)}
-                placeholder="0.00"
-              />
+              <input inputMode="decimal" value={spendRaw} onChange={(event) => setSpendRaw(event.target.value)} />
             </label>
-            <button type="button" className="btn btn-primary" onClick={logCard}>
-              Save spend
-            </button>
+            <button type="button" className="navy-btn" onClick={logCard}>Save spend</button>
             <label className="field">
               <span>Edit budget</span>
-              <input
-                inputMode="decimal"
-                value={budgetRaw}
-                onChange={(event) => setBudgetRaw(event.target.value)}
-                placeholder="Allocation"
-              />
+              <input inputMode="decimal" value={budgetRaw} onChange={(event) => setBudgetRaw(event.target.value)} />
             </label>
-            <button type="button" className="btn btn-secondary" onClick={saveBudget}>
-              Save budget
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setSheet(null)}>
-              Close
-            </button>
-            {flash && <p className="flash">{flash}</p>}
+            <button type="button" className="kit-soft-btn" onClick={saveBudget}>Save budget</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setSheet(null)}>Close</button>
           </div>
         </div>
       )}
-      {flash && !sheet && <p className="flash">{flash}</p>}
     </div>
-  )
-}
-
-function CalendarMark() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="5" width="16" height="15" rx="2" stroke="#0B63D6" strokeWidth="1.8" />
-      <path d="M8 3v4M16 3v4M4 10h16" stroke="#0B63D6" strokeWidth="1.8" />
-    </svg>
-  )
-}
-
-function PlaneMark() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M3 13.5 21 6l-5.2 14-3.2-5.2L3 13.5Z" stroke="#14B8A6" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
   )
 }

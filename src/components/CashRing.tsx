@@ -16,7 +16,7 @@ export function CashRing({ percent }: Props) {
           cy="56"
           r={radius}
           fill="none"
-          stroke="#0B63D6"
+          stroke="#11183C"
           strokeWidth="10"
           strokeLinecap="round"
           strokeDasharray={circ}
@@ -25,7 +25,6 @@ export function CashRing({ percent }: Props) {
           className="cash-ring-value"
         />
         <text x="56" y="54" textAnchor="middle" className="cash-ring-label">{percent}%</text>
-        <text x="56" y="70" textAnchor="middle" className="cash-ring-sub">Cash Remaining</text>
       </svg>
     </div>
   )

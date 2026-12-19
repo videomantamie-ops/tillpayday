@@ -1,201 +1,93 @@
 import { useState } from 'react'
-import { BILL_TEMPLATES } from '../lib/demo'
-import { defaultPaydayISO, formatShortDate } from '../lib/dates'
-import { emptyEft, hasEftDetails } from '../lib/eft'
-import { formatMoney, parseAmount } from '../lib/money'
-import type { AppState, Bill, BillKind, Snapshot } from '../types'
+import { formatMoney } from '../lib/money'
+import type { AppState, Bill, Snapshot } from '../types'
 import { EftPaySheet } from './EftPaySheet'
 import { ShieldIcon } from './Icons'
-import { CapIcon, CarIcon, HouseIcon, WifiIcon, ZapIcon } from './PayIcon'
+import { CarIcon, DumbbellIcon, HeartIcon, HouseIcon, PhoneIcon, TvIcon, WifiIcon, ZapIcon } from './PayIcon'
 
 type Props = {
   state: AppState
   snapshot: Snapshot
-  onAdd: (input: { name: string; amount: number; dueDate: string; kind: BillKind; eft?: ReturnType<typeof emptyEft> }) => void
-  onUpdate: (id: string, patch: Partial<Bill>) => void
-  onDelete: (id: string) => void
+  onTogglePaid: (id: string) => void
   onMarkPaid: (id: string) => void
   onNewPayday: () => void
 }
 
 function billIcon(bill: Bill) {
   const name = bill.name.toLowerCase()
-  if (bill.kind === 'rent' || name.includes('rent')) return HouseIcon
   if (name.includes('electric') || name.includes('eskom')) return ZapIcon
-  if (name.includes('fibre') || name.includes('wifi') || name.includes('fiber')) return WifiIcon
-  if (name.includes('car')) return CarIcon
+  if (name.includes('dstv') || name.includes('tv')) return TvIcon
+  if (name.includes('gym')) return DumbbellIcon
+  if (name.includes('cell') || name.includes('phone')) return PhoneIcon
+  if (bill.kind === 'rent' || name.includes('rent')) return HouseIcon
+  if (name.includes('car instal') || name.includes('car pay')) return CarIcon
+  if (name.includes('medical')) return HeartIcon
   if (name.includes('insur')) return ShieldIcon
-  if (bill.kind === 'school' || name.includes('school')) return CapIcon
+  if (name.includes('fibre') || name.includes('wifi')) return WifiIcon
   return ShieldIcon
 }
 
-export function PayTab({ state, snapshot, onAdd, onUpdate, onDelete, onMarkPaid, onNewPayday }: Props) {
+export function PayTab({ state, snapshot, onTogglePaid, onMarkPaid, onNewPayday }: Props) {
   const [payingId, setPayingId] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [amountRaw, setAmountRaw] = useState('')
-  const [kind, setKind] = useState<BillKind>('other')
   const due = state.bills.filter((bill) => !bill.paid)
   const paid = state.bills.filter((bill) => bill.paid)
   const payingBill = state.bills.find((bill) => bill.id === payingId) ?? null
-  const total = state.bills.reduce((sum, bill) => sum + bill.amount, 0)
 
-  function addBill() {
-    const amount = parseAmount(amountRaw)
-    if (!name.trim() || amount === null || amount < 0) return
-    onAdd({
-      name: name.trim(),
-      amount,
-      dueDate: state.paydayDate || defaultPaydayISO(),
-      kind,
-      eft: emptyEft(),
-    })
-    setName('')
-    setAmountRaw('')
-    setAdding(false)
-  }
-
-  function renderBill(bill: Bill) {
+  function row(bill: Bill, paidRow: boolean) {
     const Icon = billIcon(bill)
     return (
-      <article key={bill.id} className="pay-card">
-        {editingId === bill.id ? (
-          <div className="stack">
-            <input value={bill.name} onChange={(event) => onUpdate(bill.id, { name: event.target.value })} />
-            <input
-              inputMode="decimal"
-              value={String(bill.amount)}
-              onChange={(event) => onUpdate(bill.id, { amount: parseAmount(event.target.value) ?? 0 })}
-            />
-            <input
-              value={bill.eft.payeeName}
-              onChange={(event) => onUpdate(bill.id, { eft: { ...bill.eft, payeeName: event.target.value } })}
-              placeholder="Beneficiary"
-            />
-            <input
-              value={bill.eft.accountNumber}
-              onChange={(event) => onUpdate(bill.id, { eft: { ...bill.eft, accountNumber: event.target.value } })}
-              placeholder="Account number"
-            />
-            <input
-              value={bill.eft.branchCode}
-              onChange={(event) => onUpdate(bill.id, { eft: { ...bill.eft, branchCode: event.target.value } })}
-              placeholder="Branch code"
-            />
-            <input
-              value={bill.eft.paymentReference}
-              onChange={(event) => onUpdate(bill.id, { eft: { ...bill.eft, paymentReference: event.target.value } })}
-              placeholder="Reference"
-            />
-            <button type="button" className="btn btn-secondary" onClick={() => setEditingId(null)}>
-              Done
-            </button>
+      <div key={bill.id} className="kit-bill">
+        <span className={`kit-bill-icon ${paidRow ? 'is-paid' : ''}`}><Icon size={18} /></span>
+        <div>
+          <strong>{bill.name}</strong>
+          <span>{bill.eft.payeeName || 'Payee not set'}</span>
+        </div>
+        <em className="money">{formatMoney(bill.amount, state.currency)}</em>
+        {paidRow ? (
+          <div className="kit-paid-actions">
+            <b>✓ Paid</b>
+            <button type="button" className="text-btn" onClick={() => onTogglePaid(bill.id)}>Undo</button>
           </div>
         ) : (
-          <>
-            <div className="pay-card-top">
-              <span className="icon-badge tone-blue">
-                <Icon />
-              </span>
-              <div>
-                <strong>{bill.name}</strong>
-                <span>
-                  {bill.eft.payeeName || 'No payee yet'} · due {formatShortDate(bill.dueDate)}
-                </span>
-              </div>
-              <em className="money">{formatMoney(bill.amount, state.currency)}</em>
-            </div>
-            <div className="bill-actions">
-              <span className={`status-pill ${bill.paid ? 'band-safe' : 'band-tight'}`}>{bill.paid ? 'Paid' : 'Due'}</span>
-              {!bill.paid && (
-                <button type="button" className="btn-eft" onClick={() => setPayingId(bill.id)}>
-                  Pay Now
-                </button>
-              )}
-              <button type="button" className="text-btn" onClick={() => setEditingId(bill.id)}>
-                Edit
-              </button>
-              <button type="button" className="text-btn danger" onClick={() => onDelete(bill.id)}>
-                Remove
-              </button>
-            </div>
-            {!hasEftDetails(bill.eft) && !bill.paid && <p className="muted">Add EFT details from Edit if needed.</p>}
-          </>
+          <button type="button" className="navy-pill" onClick={() => setPayingId(bill.id)}>Pay Now</button>
         )}
-      </article>
+      </div>
     )
   }
 
   return (
-    <div className="tab-page">
-      <section className="hero-card">
-        <div className="panel-head tight">
-          <div>
-            <h2>Pay / EFT</h2>
-            <p>Monthly bills, ready for your bank app.</p>
-          </div>
-          <button type="button" className="btn-eft" onClick={onNewPayday}>
-            New Payday
-          </button>
-        </div>
-        <div className="hero-metrics range-metrics">
-          <div>
-            <span>Total bills</span>
-            <strong className="money">{formatMoney(total, state.currency)}</strong>
-          </div>
-          <div>
-            <span>Paid</span>
-            <strong className="money">{formatMoney(snapshot.paidBills, state.currency)}</strong>
-          </div>
+    <div className="tab-page kit-page">
+      <div className="screen-title">
+        <h1>Pay / EFT</h1>
+        <p>Your monthly bills, ready to pay.</p>
+      </div>
+      <section className="kit-card">
+        <div className="pay-summary">
           <div>
             <span>Still due</span>
             <strong className="money">{formatMoney(snapshot.unpaidBills, state.currency)}</strong>
           </div>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-head tight">
-          <h2>Due This Month</h2>
-          <button type="button" className="text-btn" onClick={() => setAdding((open) => !open)}>
-            {adding ? 'Close' : 'Add bill'}
-          </button>
-        </div>
-        {adding && (
-          <div className="stack">
-            <div className="chip-row">
-              {BILL_TEMPLATES.map((template) => (
-                <button
-                  key={template.name}
-                  type="button"
-                  className={`chip ${name === template.name ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setKind(template.kind)
-                    setName(template.name)
-                  }}
-                >
-                  {template.name}
-                </button>
-              ))}
-            </div>
-            <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Rent" />
-            <input inputMode="decimal" value={amountRaw} onChange={(event) => setAmountRaw(event.target.value)} placeholder="Amount" />
-            <button type="button" className="btn btn-primary" onClick={addBill}>
-              Save bill
-            </button>
+          <div>
+            <span>Paid this payday</span>
+            <strong className="money mint">{formatMoney(snapshot.paidBills, state.currency)}</strong>
           </div>
-        )}
-        {due.length === 0 ? <p className="muted">Nothing due. Nice work.</p> : due.map(renderBill)}
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Paid</h2>
         </div>
-        {paid.length === 0 ? <p className="muted">Paid bills will land here.</p> : paid.map(renderBill)}
+        <button type="button" className="navy-btn" onClick={onNewPayday}>↻ New Payday</button>
       </section>
-
+      <section className="kit-card">
+        <div className="kit-card-head">
+          <h2>Due</h2>
+          <span className="amber-pill">{due.length} to pay</span>
+        </div>
+        {due.map((bill) => row(bill, false))}
+      </section>
+      <section className="kit-card">
+        <div className="kit-card-head">
+          <h2>Paid</h2>
+          <span className="mint-pill">{paid.length} done</span>
+        </div>
+        {paid.map((bill) => row(bill, true))}
+      </section>
       {payingBill && (
         <EftPaySheet
           bill={payingBill}

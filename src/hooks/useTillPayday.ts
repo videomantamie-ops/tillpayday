@@ -5,7 +5,6 @@ import { allocateLeftover } from '../lib/compartments'
 import { defaultPaydayISO, toISODate, addDays } from '../lib/dates'
 import { uid } from '../lib/ids'
 import { clampMoney } from '../lib/money'
-import { nextLockUntil } from '../lib/dates'
 import { clearState, loadState, saveState } from '../lib/storage'
 import { emptyEft } from '../lib/eft'
 import type {
@@ -225,11 +224,35 @@ export function useTillPayday() {
     update((current) => ({ ...current, nightOut: { ...current.nightOut, title: next } }))
   }, [update])
 
+  const setLimiterCooldown = useCallback((cooldownMs: number) => {
+    update((current) => ({ ...current, nightOut: { ...current.nightOut, cooldownMs } }))
+  }, [update])
+
   const enableNightLock = useCallback(() => {
     update((current) => ({
       ...current,
-      nightOut: { ...current.nightOut, lockUntil: nextLockUntil() },
+      nightOut: {
+        ...current.nightOut,
+        lockUntil: Date.now() + (current.nightOut.cooldownMs || 24 * 60 * 60 * 1000),
+      },
     }))
+  }, [update])
+
+  const sortPaydayIntoSpaces = useCallback(() => {
+    update((current) => {
+      const salary = current.monthlySalary || current.balance
+      let moved = 0
+      const spaces = current.spaces.map((space) => {
+        const amount = clampMoney(salary * Math.max(0, space.share))
+        moved += amount
+        return { ...space, saved: clampMoney(space.saved + amount), target: clampMoney(space.saved + amount) }
+      })
+      return {
+        ...current,
+        spaces,
+        balance: clampMoney(Math.max(0, current.balance - moved)),
+      }
+    })
   }, [update])
 
   const simulateCharge = useCallback((label: string, amountRaw: number): ChargeResult => {
@@ -362,6 +385,8 @@ export function useTillPayday() {
       id: uid('space'),
       name,
       target: Math.max(0, clampMoney(input.target)),
+      saved: Math.max(0, clampMoney(input.target)),
+      share: 0,
       protected: input.protected,
     }
     update((current) => ({ ...current, spaces: [...current.spaces, space] }))
@@ -495,6 +520,8 @@ export function useTillPayday() {
     logSpend,
     setNightCap,
     setLimiterTitle,
+    setLimiterCooldown,
+    sortPaydayIntoSpaces,
     enableNightLock,
     simulateCharge,
     resetNightSpent,

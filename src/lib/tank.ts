@@ -6,7 +6,7 @@ export type TankBand = 'full' | 'cruising' | 'eco' | 'reserve' | 'fumes'
 export function monthlyFreePool(state: AppState): number {
   const billsTotal = state.bills.reduce((sum, bill) => sum + bill.amount, 0)
   const salary = state.monthlySalary > 0 ? state.monthlySalary : state.balance
-  return clampMoney(Math.max(0, salary - billsTotal - Math.max(0, state.janCushion) - state.spaces.filter((space) => space.protected).reduce((sum, space) => sum + space.target, 0)))
+  return clampMoney(Math.max(0, salary - billsTotal - Math.max(0, state.janCushion)))
 }
 
 export function tankPercent(state: AppState, snapshot: Snapshot): number {

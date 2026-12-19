@@ -16,7 +16,7 @@ type Props = {
 
 export function BottomNav({ tab, onChange }: Props) {
   return (
-    <nav className="bottom-nav" aria-label="Primary">
+    <nav className="bottom-nav kit-nav" aria-label="Primary">
       {TABS.map((item) => {
         const Icon = item.icon
         const active = tab === item.id

@@ -62,7 +62,8 @@ const RULES: { compartment: SmsCompartment; category: SpendCategory; label: stri
 ]
 
 export const DEMO_BANK_SMS = [
-  'FNB: R480.00 paid at ENGEN WELKOM. Avail bal R34,520.00',
+  'FNB: R650.00 paid at ENGEN. Avail bal R7,251.00',
+  'FNB: R480.00 paid at BP WELKOM. Avail bal R7,421.00',
   'Capitec: R920.00 spent at CHECKERS GOLDFIELDS',
   'Standard Bank: R185.50 paid at CHICKEN LICKEN',
   'Nedbank: R240.00 spent at KFC WELKOM',
