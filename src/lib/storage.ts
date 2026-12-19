@@ -7,6 +7,7 @@ import type {
   CustomSpace,
   EftDetails,
   NightCharge,
+  RecurringExpense,
   Spend,
 } from '../types'
 import { EMPTY_BUDGETS, emptyState } from './demo'
@@ -94,6 +95,21 @@ function sanitizeCharge(raw: unknown): NightCharge | null {
   }
 }
 
+function sanitizeTemplate(raw: unknown): RecurringExpense | null {
+  if (!raw || typeof raw !== 'object') return null
+  const item = raw as Partial<RecurringExpense>
+  const name = asString(item.name).trim()
+  if (!name) return null
+  const kinds = ['rent', 'school', 'groceries', 'transport', 'debt', 'other'] as const
+  return {
+    id: asString(item.id, `tmpl_${Math.random().toString(36).slice(2, 8)}`),
+    name,
+    amount: Math.max(0, asNumber(item.amount)),
+    kind: kinds.includes(item.kind as RecurringExpense['kind']) ? (item.kind as RecurringExpense['kind']) : 'other',
+    eft: sanitizeEft(item.eft),
+  }
+}
+
 function sanitizeSpace(raw: unknown): CustomSpace | null {
   if (!raw || typeof raw !== 'object') return null
   const space = raw as Partial<CustomSpace>
@@ -130,13 +146,24 @@ export function sanitizeState(raw: unknown): AppState {
   const night = data.nightOut ?? fallback.nightOut
   const lockUntil =
     typeof night.lockUntil === 'number' && Number.isFinite(night.lockUntil) ? night.lockUntil : null
+  const bills = Array.isArray(data.bills) ? data.bills.map(sanitizeBill).filter((bill): bill is Bill => Boolean(bill)) : []
+  const recurringTemplate = Array.isArray(data.recurringTemplate)
+    ? data.recurringTemplate.map(sanitizeTemplate).filter((item): item is RecurringExpense => Boolean(item))
+    : bills.map((bill) => ({
+        id: bill.id,
+        name: bill.name,
+        amount: bill.amount,
+        kind: bill.kind,
+        eft: bill.eft,
+      }))
 
   return {
     onboarded: Boolean(data.onboarded),
     currency,
     balance: asNumber(data.balance),
+    monthlySalary: Math.max(0, asNumber(data.monthlySalary, asNumber(data.balance))),
     paydayDate,
-    bills: Array.isArray(data.bills) ? data.bills.map(sanitizeBill).filter((bill): bill is Bill => Boolean(bill)) : [],
+    bills,
     spends: Array.isArray(data.spends)
       ? data.spends.map(sanitizeSpend).filter((spend): spend is Spend => Boolean(spend))
       : [],
@@ -150,12 +177,14 @@ export function sanitizeState(raw: unknown): AppState {
     },
     hideShareAmounts: Boolean(data.hideShareAmounts),
     hideProtectedMoney: Boolean(data.hideProtectedMoney),
+    pushAlertsEnabled: Boolean(data.pushAlertsEnabled),
     categoryBudgets: sanitizeBudgets(data.categoryBudgets),
     billsReserve: Math.max(0, asNumber(data.billsReserve)),
     janCushion: Math.max(0, asNumber(data.janCushion)),
     spaces: Array.isArray(data.spaces)
       ? data.spaces.map(sanitizeSpace).filter((space): space is CustomSpace => Boolean(space))
       : [],
+    recurringTemplate,
   }
 }
 

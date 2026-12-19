@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildSnapshot, isLockActive } from '../lib/calc'
-import { demoDecemberState, emptyState } from '../lib/demo'
+import { demoDecemberState, demoSalaryState, emptyState } from '../lib/demo'
+import { allocateLeftover } from '../lib/compartments'
+import { defaultPaydayISO, toISODate, addDays } from '../lib/dates'
 import { uid } from '../lib/ids'
 import { clampMoney } from '../lib/money'
 import { nextLockUntil } from '../lib/dates'
@@ -14,6 +16,7 @@ import type {
   CurrencyCode,
   CustomSpace,
   EftDetails,
+  RecurringExpense,
   SpendCategory,
 } from '../types'
 import type { PaydaySplit } from '../lib/spaces'
@@ -79,6 +82,19 @@ export function useTillPayday() {
     commit(demoDecemberState())
   }, [commit])
 
+  const loadSalaryDemo = useCallback(() => {
+    commit(demoSalaryState())
+  }, [commit])
+
+  const syncTemplate = (bills: Bill[]): RecurringExpense[] =>
+    bills.map((bill) => ({
+      id: bill.id,
+      name: bill.name,
+      amount: bill.amount,
+      kind: bill.kind,
+      eft: bill.eft,
+    }))
+
   const resetAll = useCallback(() => {
     clearState()
     commit(emptyState())
@@ -96,13 +112,15 @@ export function useTillPayday() {
       eft: input.eft ?? emptyEft(),
     }
     if (!bill.name) return
-    update((current) => ({ ...current, bills: [...current.bills, bill] }))
+    update((current) => {
+      const bills = [...current.bills, bill]
+      return { ...current, bills, recurringTemplate: syncTemplate(bills) }
+    })
   }, [update])
 
   const updateBill = useCallback((id: string, patch: Partial<Bill>) => {
-    update((current) => ({
-      ...current,
-      bills: current.bills.map((bill) =>
+    update((current) => {
+      const bills = current.bills.map((bill) =>
         bill.id === id
           ? {
               ...bill,
@@ -112,12 +130,16 @@ export function useTillPayday() {
               eft: patch.eft ? { ...bill.eft, ...patch.eft } : bill.eft,
             }
           : bill,
-      ),
-    }))
+      )
+      return { ...current, bills, recurringTemplate: syncTemplate(bills) }
+    })
   }, [update])
 
   const deleteBill = useCallback((id: string) => {
-    update((current) => ({ ...current, bills: current.bills.filter((bill) => bill.id !== id) }))
+    update((current) => {
+      const bills = current.bills.filter((bill) => bill.id !== id)
+      return { ...current, bills, recurringTemplate: syncTemplate(bills) }
+    })
   }, [update])
 
   const toggleBillPaid = useCallback((id: string) => {
@@ -370,6 +392,65 @@ export function useTillPayday() {
     }))
   }, [update])
 
+  const startNewPayday = useCallback((salary: number, paydayDate: string) => {
+    const amount = Math.max(0, clampMoney(salary))
+    update((current) => {
+      const template =
+        current.recurringTemplate.length > 0
+          ? current.recurringTemplate
+          : syncTemplate(current.bills)
+      const bills: Bill[] = template.map((item, index) => ({
+        id: uid('bill'),
+        name: item.name,
+        amount: item.amount,
+        dueDate: paydayDate || toISODate(addDays(new Date(), 3 + index)),
+        paid: false,
+        paidAt: null,
+        kind: item.kind,
+        eft: item.eft,
+      }))
+      const billsTotal = bills.reduce((sum, bill) => sum + bill.amount, 0)
+      const leftover = allocateLeftover(amount - billsTotal)
+      return {
+        ...current,
+        onboarded: true,
+        balance: amount,
+        monthlySalary: amount,
+        paydayDate: paydayDate || defaultPaydayISO(),
+        bills,
+        spends: [],
+        recurringTemplate: template,
+        billsReserve: 0,
+        janCushion: leftover.cushion,
+        categoryBudgets: {
+          ...current.categoryBudgets,
+          groceries: leftover.groceries,
+          transport: leftover.fuel,
+          nightout: leftover.takeaways,
+          food: 0,
+        },
+        nightOut: {
+          ...current.nightOut,
+          cap: leftover.takeaways,
+          spent: 0,
+          charges: [],
+        },
+      }
+    })
+  }, [update])
+
+  const confirmBankSpend = useCallback(
+    (input: { amount: number; category: SpendCategory; note: string }) => {
+      return logSpend({ ...input, enforceNightCap: false })
+    },
+    [logSpend],
+  )
+
+  const setPushAlertsEnabled = useCallback(
+    (pushAlertsEnabled: boolean) => update({ pushAlertsEnabled }),
+    [update],
+  )
+
   const resetNightSpent = useCallback(() => {
     update((current) => ({
       ...current,
@@ -395,6 +476,10 @@ export function useTillPayday() {
     deleteSpace,
     completeOnboarding,
     loadDemo,
+    loadSalaryDemo,
+    startNewPayday,
+    confirmBankSpend,
+    setPushAlertsEnabled,
     resetAll,
     addBill,
     updateBill,

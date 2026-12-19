@@ -153,6 +153,8 @@ button {
 
 .hero-card {
   padding: 24px 20px 18px;
+  display: flex;
+  flex-direction: column;
 }
 
 .hero-top {
@@ -982,6 +984,233 @@ button {
 
 .tight-stack {
   margin-top: 0;
+}
+
+.hero-metrics {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.range-metrics {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 8px;
+}
+
+.fuel-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gauge-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f1f5f9;
+}
+
+.gauge-pill {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gauge-pill.is-active {
+  background: #ffffff;
+  color: var(--blue);
+  box-shadow: var(--shadow);
+}
+
+.gauge-svg {
+  width: min(240px, 100%);
+  height: auto;
+}
+
+.gauge-track,
+.gauge-arc {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.gauge-track {
+  stroke: #e8eef5;
+}
+
+.gauge-arc {
+  stroke: var(--blue);
+  transition: stroke-dashoffset 0.55s ease, stroke 0.35s ease;
+}
+
+.fuel-gauge.band-full .gauge-arc { stroke: var(--green); }
+.fuel-gauge.band-cruising .gauge-arc { stroke: var(--blue); }
+.fuel-gauge.band-eco .gauge-arc { stroke: var(--amber); }
+.fuel-gauge.band-reserve .gauge-arc,
+.fuel-gauge.band-fumes .gauge-arc { stroke: var(--red); }
+
+.gauge-mark {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.gauge-needle {
+  transform-origin: 100px 96px;
+  transition: transform 0.55s ease;
+}
+
+.gauge-needle line {
+  stroke: var(--text);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.gauge-hub {
+  fill: var(--text);
+}
+
+.battery-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(240px, 100%);
+  padding: 18px 0 8px;
+}
+
+.battery-body {
+  flex: 1;
+  height: 36px;
+  border: 2px solid var(--text);
+  border-radius: 8px;
+  padding: 3px;
+  background: #f8fafc;
+}
+
+.battery-body i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--blue);
+  transition: width 0.55s ease, background 0.35s ease;
+}
+
+.fuel-gauge.band-full .battery-body i { background: var(--green); }
+.fuel-gauge.band-eco .battery-body i { background: var(--amber); }
+.fuel-gauge.band-reserve .battery-body i,
+.fuel-gauge.band-fumes .battery-body i { background: var(--red); }
+
+.battery-nub {
+  width: 5px;
+  height: 14px;
+  border-radius: 0 3px 3px 0;
+  background: var(--text);
+}
+
+.tank-badge {
+  display: inline-flex;
+  align-self: center;
+  margin: 4px auto 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tank-badge.band-full { background: var(--green-soft); color: var(--green); }
+.tank-badge.band-cruising { background: var(--blue-soft); color: var(--blue); }
+.tank-badge.band-eco,
+.tank-badge.band-reserve { background: var(--amber-soft); color: var(--amber); }
+.tank-badge.band-fumes { background: var(--red-soft); color: var(--red); }
+
+.tank-line {
+  margin: 6px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.balance-row {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.balance-row .hero-amount {
+  font-size: 32px;
+}
+
+.recalc-line {
+  margin: 16px 0 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.recalc-line.is-danger {
+  color: var(--red);
+}
+
+.home-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sheet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sheet-list li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.sheet-row span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.sms-input {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  color: var(--text);
+  padding: 12px 14px;
+  resize: vertical;
+  min-height: 96px;
+}
+
+.push-banner {
+  position: absolute;
+  top: calc(68px + env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  z-index: 30;
+  background: #111827;
+  color: #ffffff;
+  border-radius: 16px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
 }
 
 .spaces-strip {

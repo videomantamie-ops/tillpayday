@@ -1,19 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
 import { BudgetTab } from './components/BudgetTab'
+import { EftPaySheet } from './components/EftPaySheet'
 import { HomeTab } from './components/HomeTab'
+import { NewPaydaySheet } from './components/NewPaydaySheet'
 import { NightOutTab } from './components/NightOutTab'
 import { PaydaySorterSheet } from './components/PaydaySorterSheet'
 import { ShareTab } from './components/ShareTab'
+import { SmsSheet } from './components/SmsSheet'
 import { useTillPayday } from './hooks/useTillPayday'
-import { CURRENCIES } from './lib/money'
-import type { TabId } from './types'
+import { compartmentViews } from './lib/compartments'
+import { formatDaily, formatMoney, CURRENCIES } from './lib/money'
+import { compartmentLabel, type SmsCompartment } from './lib/sms'
+import type { Bill, TabId } from './types'
 
 export default function App() {
   const app = useTillPayday()
   const [tab, setTab] = useState<TabId>('home')
   const [confirmReset, setConfirmReset] = useState(false)
   const [sorterOpen, setSorterOpen] = useState(false)
+  const [newPaydayOpen, setNewPaydayOpen] = useState(false)
+  const [smsOpen, setSmsOpen] = useState(false)
+  const [payingBill, setPayingBill] = useState<Bill | null>(null)
+  const [banner, setBanner] = useState('')
   const [homeEpoch, setHomeEpoch] = useState(0)
   const mainRef = useRef<HTMLElement>(null)
 
@@ -21,9 +30,39 @@ export default function App() {
     mainRef.current?.scrollTo(0, 0)
   }, [tab])
 
+  useEffect(() => {
+    if (!banner) return
+    const timer = window.setTimeout(() => setBanner(''), 5200)
+    return () => window.clearTimeout(timer)
+  }, [banner])
+
+  function fireSpendAlert(merchant: string, amount: number, compartment: SmsCompartment) {
+    const views = compartmentViews(app.state)
+    const pocket =
+      compartment === 'fuel'
+        ? views.find((item) => item.id === 'fuel')
+        : compartment === 'groceries'
+          ? views.find((item) => item.id === 'groceries')
+          : compartment === 'takeaways'
+            ? views.find((item) => item.id === 'takeaways')
+            : null
+    const left = pocket ? Math.max(0, pocket.left - amount) : Math.max(0, app.snapshot.pool - amount)
+    const nextDaily = app.snapshot.daysForMath > 0 ? Math.max(0, app.snapshot.pool - amount) / app.snapshot.daysForMath : 0
+    const message = `TillPayday · Just now — You spent ${formatMoney(amount, app.state.currency)} at ${merchant} (${compartmentLabel(compartment)}). ${formatMoney(left, app.state.currency)} left for ${compartmentLabel(compartment)} · ${formatDaily(nextDaily, app.state.currency)}/day safe till payday.`
+    setBanner(message)
+    if (app.state.pushAlertsEnabled && 'Notification' in window && Notification.permission === 'granted') {
+      new Notification('TillPayday', { body: message })
+    }
+  }
+
   return (
     <div className="desktop-stage">
       <div className="app-shell">
+        {banner && (
+          <div className="push-banner" role="status">
+            {banner}
+          </div>
+        )}
         <header className="topbar">
           <p className="brand">TillPayday</p>
           <label className="currency-switch">
@@ -49,15 +88,26 @@ export default function App() {
               snapshot={app.snapshot}
               onBalance={app.setBalance}
               onPayday={app.setPaydayDate}
-              onLogSpend={app.logSpend}
               onLoadDemo={() => {
                 app.loadDemo()
+                setHomeEpoch((value) => value + 1)
+              }}
+              onLoadSalaryDemo={() => {
+                app.loadSalaryDemo()
                 setHomeEpoch((value) => value + 1)
               }}
               onReset={() => setConfirmReset(true)}
               onOpenBills={() => setTab('budget')}
               onSortPayday={() => setSorterOpen(true)}
+              onNewPayday={() => setNewPaydayOpen(true)}
+              onOpenSms={() => setSmsOpen(true)}
               onHideProtected={app.setHideProtectedMoney}
+              onPayNow={setPayingBill}
+              onMarkPaid={app.markBillPaid}
+              onTogglePaid={app.toggleBillPaid}
+              onAddBill={app.addBill}
+              onUpdateBill={app.updateBill}
+              onDeleteBill={app.deleteBill}
             />
           )}
           {tab === 'nightout' && (
@@ -104,19 +154,18 @@ export default function App() {
               <p className="eyebrow">Januworry ends here</p>
               <h2>Make it to payday without guessing.</h2>
               <p>
-                TillPayday turns your balance, bills, and next payday into one daily safe-to-spend number — then
-                guards the night out that usually wrecks January.
+                TillPayday turns your salary, bills, and next payday into a live budget sheet with daily safe-to-spend.
               </p>
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
-                  app.loadDemo()
+                  app.loadSalaryDemo()
                   setHomeEpoch((value) => value + 1)
                   setTab('home')
                 }}
               >
-                Load Demo December Scenario
+                Salary Demo (R35,000)
               </button>
               <button
                 type="button"
@@ -125,10 +174,10 @@ export default function App() {
                   app.completeOnboarding()
                   setHomeEpoch((value) => value + 1)
                   setTab('home')
-                  setSorterOpen(true)
+                  setNewPaydayOpen(true)
                 }}
               >
-                Sort Payday
+                New Payday
               </button>
               <button
                 type="button"
@@ -160,6 +209,40 @@ export default function App() {
           />
         )}
 
+        {newPaydayOpen && (
+          <NewPaydaySheet
+            state={app.state}
+            currency={app.state.currency}
+            onClose={() => setNewPaydayOpen(false)}
+            onApply={app.startNewPayday}
+          />
+        )}
+
+        {smsOpen && (
+          <SmsSheet
+            currency={app.state.currency}
+            pushEnabled={app.state.pushAlertsEnabled}
+            onTogglePush={app.setPushAlertsEnabled}
+            onClose={() => setSmsOpen(false)}
+            onConfirm={(input) => {
+              app.confirmBankSpend({ amount: input.amount, category: input.category, note: input.note })
+              fireSpendAlert(input.merchant, input.amount, input.compartment)
+            }}
+          />
+        )}
+
+        {payingBill && (
+          <EftPaySheet
+            bill={payingBill}
+            currency={app.state.currency}
+            onClose={() => setPayingBill(null)}
+            onConfirmPaid={() => {
+              app.markBillPaid(payingBill.id)
+              setPayingBill(null)
+            }}
+          />
+        )}
+
         {confirmReset && (
           <div className="welcome-screen">
             <div className="welcome-card">
@@ -176,20 +259,6 @@ export default function App() {
                 }}
               >
                 Yes, reset everything
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  app.resetAll()
-                  app.completeOnboarding()
-                  setConfirmReset(false)
-                  setHomeEpoch((value) => value + 1)
-                  setTab('home')
-                  setSorterOpen(true)
-                }}
-              >
-                Reset and Sort Payday
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setConfirmReset(false)}>
                 Keep my numbers

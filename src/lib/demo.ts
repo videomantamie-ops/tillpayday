@@ -1,4 +1,5 @@
 import type { AppState, Bill, BudgetCategory, CategoryBudgets, CustomSpace, EftDetails } from '../types'
+import { allocateLeftover } from './compartments'
 import { addDays, defaultPaydayISO, toISODate } from './dates'
 import { emptyEft } from './eft'
 import { uid } from './ids'
@@ -26,6 +27,7 @@ export function emptyState(now = new Date()): AppState {
     onboarded: false,
     currency: 'ZAR',
     balance: 0,
+    monthlySalary: 0,
     paydayDate: defaultPaydayISO(now),
     bills: [],
     spends: [],
@@ -37,11 +39,23 @@ export function emptyState(now = new Date()): AppState {
     },
     hideShareAmounts: false,
     hideProtectedMoney: false,
+    pushAlertsEnabled: false,
     categoryBudgets: { ...EMPTY_BUDGETS },
     billsReserve: 0,
     janCushion: 0,
     spaces: [] as CustomSpace[],
+    recurringTemplate: [],
   }
+}
+
+function templateFromBills(bills: Bill[]): AppState['recurringTemplate'] {
+  return bills.map((bill) => ({
+    id: bill.id,
+    name: bill.name,
+    amount: bill.amount,
+    kind: bill.kind,
+    eft: bill.eft,
+  }))
 }
 
 function demoBill(
@@ -65,70 +79,72 @@ function demoBill(
 }
 
 export function demoDecemberState(now = new Date()): AppState {
+  return demoSalaryState(now)
+}
+
+export function demoSalaryState(now = new Date()): AppState {
+  const leftover = allocateLeftover(35000 - 20000)
+  const bills = [
+    demoBill('Rent', 12000, 'rent', 3, now, {
+      payeeName: 'Landlord – Unit 4',
+      bankName: 'FNB',
+      accountNumber: '0000000000',
+      branchCode: '250655',
+      paymentReference: 'UNIT4-RENT',
+    }),
+    demoBill('School Fees', 4500, 'school', 8, now, {
+      payeeName: 'Welkom Primary School',
+      bankName: 'Capitec',
+      accountNumber: '0000000000',
+      branchCode: '470010',
+      paymentReference: 'WELKOM-FEES',
+    }),
+    demoBill('Debit Orders', 3500, 'debt', 5, now, {
+      payeeName: 'Sample Debit Orders',
+      bankName: 'Nedbank',
+      accountNumber: '0000000000',
+      branchCode: '198765',
+      paymentReference: 'DEBIT-ORDERS',
+    }),
+  ]
   return {
     onboarded: true,
     currency: 'ZAR',
-    balance: 10000,
+    balance: 35000,
+    monthlySalary: 35000,
     paydayDate: defaultPaydayISO(now),
-    bills: [
-      demoBill('Rent / Bond', 3200, 'rent', 6, now, {
-        payeeName: 'Landlord – Unit 4',
-        bankName: 'FNB',
-        accountNumber: '0000000000',
-        branchCode: '250655',
-        paymentReference: 'UNIT4-RENT-DEC',
-      }),
-      demoBill('School Fees / Uniforms', 950, 'school', 12, now, {
-        payeeName: 'Welkom Primary School',
-        bankName: 'Capitec',
-        accountNumber: '0000000000',
-        branchCode: '470010',
-        paymentReference: 'WELKOM-FEES-DEC',
-      }),
-      demoBill('Groceries', 1500, 'groceries', 3, now, {
-        payeeName: 'Sample Grocer – Demo',
-        bankName: 'Standard Bank',
-        accountNumber: '0000000000',
-        branchCode: '051001',
-        paymentReference: 'GROC-DEC-SAMPLE',
-      }),
-      demoBill('Transport / Fuel', 700, 'transport', 8, now, {
-        payeeName: 'Sample Fuel Account',
-        bankName: 'Absa',
-        accountNumber: '0000000000',
-        branchCode: '632005',
-        paymentReference: 'FUEL-DEC-SAMPLE',
-      }),
-      demoBill('Debt / Debit Orders', 500, 'debt', 10, now, {
-        payeeName: 'Vodacom',
-        bankName: 'Nedbank',
-        accountNumber: '0000000000',
-        branchCode: '198765',
-        paymentReference: 'VODA-DEC-SAMPLE',
-      }),
-    ],
+    bills,
     spends: [],
     nightOut: {
-      cap: 1500,
+      cap: leftover.takeaways,
       spent: 0,
       lockUntil: null,
       charges: [],
     },
     hideShareAmounts: false,
     hideProtectedMoney: false,
-    categoryBudgets: { ...DEMO_BUDGETS },
+    pushAlertsEnabled: false,
+    categoryBudgets: {
+      groceries: leftover.groceries,
+      transport: leftover.fuel,
+      food: 0,
+      nightout: leftover.takeaways,
+      shopping: 0,
+      gift: 0,
+    },
     billsReserve: 0,
-    janCushion: 0,
+    janCushion: leftover.cushion,
     spaces: [],
+    recurringTemplate: templateFromBills(bills),
   }
 }
 
 export const BILL_TEMPLATES: { name: string; kind: Bill['kind'] }[] = [
-  { name: 'Rent / Bond', kind: 'rent' },
-  { name: 'School Fees / Uniforms', kind: 'school' },
+  { name: 'Rent', kind: 'rent' },
+  { name: 'School Fees', kind: 'school' },
+  { name: 'Debit Orders', kind: 'debt' },
   { name: 'Groceries', kind: 'groceries' },
   { name: 'Transport / Fuel', kind: 'transport' },
-  { name: 'Debt / Debit Orders', kind: 'debt' },
 ]
 
 export const SPEND_CATEGORIES: { id: import('../types').SpendCategory; label: string }[] = [

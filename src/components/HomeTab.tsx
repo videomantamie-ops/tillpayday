@@ -1,21 +1,33 @@
-import { useMemo, useState } from 'react'
-import { SPEND_CATEGORIES } from '../lib/demo'
-import { formatShortDate } from '../lib/dates'
+import { useState } from 'react'
+import { compartmentViews } from '../lib/compartments'
+import { BILL_TEMPLATES } from '../lib/demo'
+import { defaultPaydayISO, formatShortDate } from '../lib/dates'
 import { bandLabel } from '../lib/calc'
 import { formatDaily, formatMoney, parseAmount } from '../lib/money'
-import type { AppState, Snapshot, SpendCategory } from '../types'
+import { recalcSentence } from '../lib/recalc'
+import { tankBand, tankCopy, tankPercent } from '../lib/tank'
+import type { AppState, Bill, BillKind, Snapshot } from '../types'
+import { FuelGauge } from './FuelGauge'
 
 type Props = {
   state: AppState
   snapshot: Snapshot
   onBalance: (value: number) => void
   onPayday: (value: string) => void
-  onLogSpend: (input: { amount: number; category: SpendCategory; note?: string }) => { ok: boolean; reason?: string }
   onLoadDemo: () => void
+  onLoadSalaryDemo: () => void
   onReset: () => void
   onOpenBills: () => void
   onSortPayday: () => void
+  onNewPayday: () => void
+  onOpenSms: () => void
   onHideProtected: (hide: boolean) => void
+  onPayNow: (bill: Bill) => void
+  onMarkPaid: (id: string) => void
+  onTogglePaid: (id: string) => void
+  onAddBill: (input: { name: string; amount: number; dueDate: string; kind: BillKind }) => void
+  onUpdateBill: (id: string, patch: Partial<Bill>) => void
+  onDeleteBill: (id: string) => void
 }
 
 export function HomeTab({
@@ -23,81 +35,115 @@ export function HomeTab({
   snapshot,
   onBalance,
   onPayday,
-  onLogSpend,
   onLoadDemo,
+  onLoadSalaryDemo,
   onReset,
   onOpenBills,
   onSortPayday,
+  onNewPayday,
+  onOpenSms,
   onHideProtected,
+  onPayNow,
+  onMarkPaid,
+  onTogglePaid,
+  onAddBill,
+  onUpdateBill,
+  onDeleteBill,
 }: Props) {
   const hideProtected = state.hideProtectedMoney
+  const [gaugeMode, setGaugeMode] = useState<'fuel' | 'battery'>(() => {
+    try {
+      return localStorage.getItem('tillpayday.gauge') === 'battery' ? 'battery' : 'fuel'
+    } catch {
+      return 'fuel'
+    }
+  })
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
   const [amountRaw, setAmountRaw] = useState('')
-  const [category, setCategory] = useState<SpendCategory>('food')
-  const [note, setNote] = useState('')
-  const [flash, setFlash] = useState('')
-  const [setupOpen, setSetupOpen] = useState(state.balance === 0 || state.bills.length === 0)
+  const [kind, setKind] = useState<BillKind>('other')
+  const compartments = compartmentViews(state)
+  const sentence = recalcSentence(state, snapshot, state.currency, hideProtected)
+  const shortfall = snapshot.unpaidBills - state.balance > 0.009
+  const tank = tankPercent(state, snapshot)
+  const band = tankBand(tank)
+  const tankStatus = tankCopy(band)
 
-  const amount = parseAmount(amountRaw)
-  const recent = useMemo(() => state.spends.slice(0, 6), [state.spends])
+  function setMode(mode: 'fuel' | 'battery') {
+    setGaugeMode(mode)
+    try {
+      localStorage.setItem('tillpayday.gauge', mode)
+    } catch {
+      // Preference is optional.
+    }
+  }
 
-  function submitSpend() {
-    if (amount === null || amount <= 0) {
-      setFlash('Enter a spend amount first.')
-      return
-    }
-    const result = onLogSpend({ amount, category, note })
-    if (!result.ok) {
-      setFlash(result.reason ?? 'Could not log that spend.')
-      return
-    }
+  function addLine() {
+    const amount = parseAmount(amountRaw)
+    if (!name.trim() || amount === null || amount < 0) return
+    onAddBill({
+      name: name.trim(),
+      amount,
+      dueDate: state.paydayDate || defaultPaydayISO(),
+      kind,
+    })
+    setName('')
     setAmountRaw('')
-    setNote('')
-    setFlash(`Logged ${formatMoney(amount, state.currency)}. Daily safe-to-spend updated.`)
-    if (navigator.vibrate) navigator.vibrate(18)
+    setAdding(false)
   }
 
   return (
     <div className="tab-page">
       <section className={`hero-card band-${snapshot.band}`}>
-        <div className="hero-top">
+        <FuelGauge percent={tank} band={band} mode={gaugeMode} onMode={setMode} />
+        <div className={`tank-badge band-${band}`}>{tankStatus.badge}</div>
+        <p className="tank-line">{tankStatus.line}</p>
+        <div className="hero-metrics range-metrics">
           <div>
-            <p className="eyebrow">Daily Safe-to-Spend</p>
-            <p className="hero-amount money">{formatDaily(snapshot.daily, state.currency)}</p>
+            <span>Daily Safe-to-Spend</span>
+            <strong className="money">{formatDaily(snapshot.daily, state.currency)}</strong>
+          </div>
+          <div>
+            <span>Tank left</span>
+            <strong>{tank}%</strong>
+          </div>
+          <div>
+            <span>Days Till Payday</span>
+            <strong>{snapshot.paydayPassed ? 'Passed' : snapshot.paydayToday ? 'Today' : snapshot.daysLeft}</strong>
+          </div>
+        </div>
+        <div className="hero-top balance-row">
+          <div>
+            <p className="eyebrow">Current Balance</p>
+            <p className="hero-amount money">
+              {hideProtected ? '••••' : formatMoney(state.balance, state.currency)}
+            </p>
             <p className="hero-sub">
               {hideProtected
-                ? `${snapshot.paydayPassed ? 'Payday passed' : `${snapshot.daysLeft} days till payday`}`
-                : snapshot.deficit > 0
-                  ? 'Protected Spaces already exceed your balance'
-                  : `${formatMoney(Math.max(0, snapshot.pool), state.currency)} left to spend`}
+                ? 'Protected money hidden'
+                : `Monthly salary ${formatMoney(state.monthlySalary || state.balance, state.currency)}`}
             </p>
           </div>
           <span className={`status-pill band-${snapshot.band}`}>
             {snapshot.band === 'danger' ? 'Danger Zone' : bandLabel(snapshot.band)} · {snapshot.score}
           </span>
         </div>
-        <div className={`hero-metrics ${hideProtected ? 'is-shielded' : ''}`}>
-          <div>
-            <span>Days Left</span>
-            <strong>{snapshot.paydayPassed ? 'Passed' : snapshot.paydayToday ? 'Today' : snapshot.daysLeft}</strong>
-          </div>
-          {!hideProtected && (
-            <>
-              <div>
-                <span>Today</span>
-                <strong className="money">{formatMoney(snapshot.todaySpent, state.currency)}</strong>
-              </div>
-              <div>
-                <span>Balance</span>
-                <strong className="money">{formatMoney(state.balance, state.currency)}</strong>
-              </div>
-            </>
-          )}
-        </div>
+        <p className={`recalc-line ${shortfall && !hideProtected ? 'is-danger' : ''}`}>{sentence}</p>
       </section>
 
       <section className="panel home-actions">
-        <button type="button" className="btn btn-primary" onClick={onSortPayday}>
-          Sort Payday
+        <div className="home-action-row">
+          <button type="button" className="btn btn-primary" onClick={onNewPayday}>
+            New Payday
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onSortPayday}>
+            Sort Payday
+          </button>
+        </div>
+        <button type="button" className="btn btn-secondary" onClick={onOpenSms}>
+          Log / Parse Bank SMS
         </button>
         <label className="toggle-row">
           <span>Hide protected money</span>
@@ -109,60 +155,145 @@ export function HomeTab({
         </label>
       </section>
 
-      {snapshot.deficit > 0 && (
+      {shortfall && !hideProtected && (
         <div className="banner banner-danger" role="alert">
-          Protected Spaces exceed your balance by {formatMoney(snapshot.deficit, state.currency)}. Daily safe-to-spend is{' '}
-          {formatMoney(0, state.currency)} until the gap is covered.
-        </div>
-      )}
-
-      {snapshot.paydayPassed && (
-        <div className="banner banner-amber" role="status">
-          Payday date has passed. Set your next payday so the countdown stays honest.
-        </div>
-      )}
-
-      {state.balance === 0 && state.bills.length === 0 && (
-        <div className="banner banner-info">
-          Add your balance and payday, or load the demo December scenario to try TillPayday instantly.
+          {sentence}
         </div>
       )}
 
       <section className="panel">
-        <div className="panel-head">
-          <h2>Quick spend</h2>
-          <p>Log it in one tap.</p>
+        <div className="panel-head tight">
+          <div>
+            <h2>Monthly Budget Sheet</h2>
+            <p>Fixed expenses for this payday stretch.</p>
+          </div>
+          <button type="button" className="text-btn" onClick={() => setAdding((open) => !open)}>
+            {adding ? 'Close' : 'Add'}
+          </button>
         </div>
-        <label className="field">
-          <span>Amount</span>
-          <input
-            inputMode="decimal"
-            placeholder="0.00"
-            value={amountRaw}
-            onChange={(event) => setAmountRaw(event.target.value)}
-            aria-label="Spend amount"
-          />
-        </label>
-        <div className="chip-row" role="listbox" aria-label="Spend category">
-          {SPEND_CATEGORIES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`chip ${category === item.id ? 'is-active' : ''}`}
-              onClick={() => setCategory(item.id)}
-            >
-              {item.label}
+        {adding && (
+          <div className="stack">
+            <div className="chip-row">
+              {BILL_TEMPLATES.map((template) => (
+                <button
+                  key={template.kind + template.name}
+                  type="button"
+                  className={`chip ${name === template.name ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setKind(template.kind)
+                    setName(template.name)
+                  }}
+                >
+                  {template.name}
+                </button>
+              ))}
+            </div>
+            <label className="field">
+              <span>Name</span>
+              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Rent" />
+            </label>
+            <label className="field">
+              <span>Amount</span>
+              <input inputMode="decimal" value={amountRaw} onChange={(event) => setAmountRaw(event.target.value)} />
+            </label>
+            <button type="button" className="btn btn-primary" onClick={addLine}>
+              Save line item
             </button>
+          </div>
+        )}
+        {state.bills.length === 0 ? (
+          <p className="muted">No fixed expenses yet. Add Rent, School Fees, or Debit Orders.</p>
+        ) : (
+          <ul className="sheet-list">
+            {state.bills.map((bill) => (
+              <li key={bill.id}>
+                {editingId === bill.id ? (
+                  <div className="stack">
+                    <input value={bill.name} onChange={(event) => onUpdateBill(bill.id, { name: event.target.value })} />
+                    <input
+                      inputMode="decimal"
+                      value={String(bill.amount)}
+                      onChange={(event) => onUpdateBill(bill.id, { amount: parseAmount(event.target.value) ?? 0 })}
+                    />
+                    <button type="button" className="btn btn-secondary" onClick={() => setEditingId(null)}>
+                      Done
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="sheet-row">
+                      <div>
+                        <strong>{bill.name}</strong>
+                        <span>{hideProtected ? 'Amount hidden' : formatMoney(bill.amount, state.currency)}</span>
+                      </div>
+                      <span className={`status-pill ${bill.paid ? 'band-safe' : 'band-tight'}`}>
+                        {bill.paid ? 'Paid' : 'To Pay'}
+                      </span>
+                    </div>
+                    <div className="bill-actions">
+                      {!bill.paid && (
+                        <button type="button" className="btn-eft" onClick={() => onPayNow(bill)}>
+                          Pay Now
+                        </button>
+                      )}
+                      {!bill.paid ? (
+                        <button type="button" className="text-btn" onClick={() => onMarkPaid(bill.id)}>
+                          Mark Paid
+                        </button>
+                      ) : (
+                        <button type="button" className="paid-pill" onClick={() => onTogglePaid(bill.id)}>
+                          Paid
+                        </button>
+                      )}
+                      <button type="button" className="text-btn" onClick={() => setEditingId(bill.id)}>
+                        Edit
+                      </button>
+                      <button type="button" className="text-btn danger" onClick={() => onDeleteBill(bill.id)}>
+                        Remove
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Leftover Compartments</h2>
+          <p>What remains after fixed bills, split into pockets.</p>
+        </div>
+        <div className="spaces-strip">
+          {compartments.map((item) => (
+            <article key={item.id} className="space-card">
+              <p className="eyebrow">{item.name}</p>
+              <strong className="money">
+                {hideProtected
+                  ? '••••'
+                  : `${formatMoney(Math.max(0, item.left), state.currency)} left of ${formatMoney(item.allocated, state.currency)}`}
+              </strong>
+              <div className="meter">
+                <i
+                  style={{ width: `${Math.min(100, item.ratio * 100)}%` }}
+                  className={item.ratio >= 1 ? 'is-full' : item.ratio >= 0.8 ? 'is-warn' : ''}
+                />
+              </div>
+            </article>
+          ))}
+          {state.spaces.map((space) => (
+            <article key={space.id} className="space-card">
+              <p className="eyebrow">{space.name}</p>
+              <strong className="money">
+                {hideProtected ? '••••' : `${formatMoney(space.target, state.currency)} reserved`}
+              </strong>
+            </article>
           ))}
         </div>
-        <label className="field">
-          <span>Note (optional)</span>
-          <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Taxi, kota, gift..." />
-        </label>
-        <button type="button" className="btn btn-primary" onClick={submitSpend}>
-          Log spend
+        <button type="button" className="text-btn" onClick={onOpenBills}>
+          Manage Spaces
         </button>
-        {flash && <p className="flash">{flash}</p>}
       </section>
 
       <section className="panel">
@@ -183,71 +314,22 @@ export function HomeTab({
               <input
                 inputMode="decimal"
                 value={String(state.balance)}
-                onChange={(event) => {
-                  const parsed = parseAmount(event.target.value)
-                  onBalance(parsed ?? 0)
-                }}
+                onChange={(event) => onBalance(parseAmount(event.target.value) ?? 0)}
               />
             </label>
             <label className="field">
               <span>Next payday</span>
               <input type="date" value={state.paydayDate} onChange={(event) => onPayday(event.target.value)} />
             </label>
-            <div className="mini-bills">
-              <div className="panel-head tight">
-                <h3>Untouchable bills</h3>
-                <button type="button" className="text-btn" onClick={onOpenBills}>
-                  Manage
-                </button>
-              </div>
-              {state.bills.length === 0 ? (
-                <p className="muted">No bills yet. Add rent, school, groceries, transport, and debit orders on the Budget tab.</p>
-              ) : (
-                <ul className="plain-list">
-                  {state.bills.map((bill) => (
-                    <li key={bill.id}>
-                      <span>
-                        {bill.name}
-                        {bill.paid ? ' · paid' : ''}
-                      </span>
-                      <strong>{formatMoney(bill.amount, state.currency)}</strong>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="muted">
-                {hideProtected
-                  ? 'Protected Spaces stay out of sight.'
-                  : `Protected Spaces: ${formatMoney(snapshot.protectedTotal, state.currency)}`}
-              </p>
-            </div>
           </div>
         )}
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Recent spends</h2>
-        </div>
-        {recent.length === 0 ? (
-          <p className="muted">Nothing logged yet. Your first spend will land here.</p>
-        ) : (
-          <ul className="spend-list">
-            {recent.map((spend) => (
-              <li key={spend.id}>
-                <div>
-                  <strong>{SPEND_CATEGORIES.find((item) => item.id === spend.category)?.label ?? 'Spend'}</strong>
-                  <span>{spend.note || 'Logged spend'}</span>
-                </div>
-                <em>-{formatMoney(spend.amount, state.currency)}</em>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <section className="panel actions-panel">
-        <button type="button" className="btn btn-secondary" onClick={onLoadDemo}>
+        <button type="button" className="btn btn-secondary" onClick={onLoadSalaryDemo}>
+          Salary Demo (R35,000)
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onLoadDemo}>
           Load Demo December Scenario
         </button>
         <button type="button" className="btn btn-ghost" onClick={onReset}>

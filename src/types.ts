@@ -66,20 +66,33 @@ export type CustomSpace = {
   protected: boolean
 }
 
+export type RecurringExpense = {
+  id: string
+  name: string
+  amount: number
+  kind: BillKind
+  eft: EftDetails
+}
+
+export type CompartmentId = 'groceries' | 'fuel' | 'takeaways'
+
 export type AppState = {
   onboarded: boolean
   currency: CurrencyCode
   balance: number
+  monthlySalary: number
   paydayDate: string
   bills: Bill[]
   spends: Spend[]
   nightOut: NightOutState
   hideShareAmounts: boolean
   hideProtectedMoney: boolean
+  pushAlertsEnabled: boolean
   categoryBudgets: CategoryBudgets
   billsReserve: number
   janCushion: number
   spaces: CustomSpace[]
+  recurringTemplate: RecurringExpense[]
 }
 
 export type ScoreBand = 'safe' | 'tight' | 'danger'

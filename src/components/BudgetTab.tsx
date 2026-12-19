@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { budgetProgress } from '../lib/calc'
+import { compartmentViews } from '../lib/compartments'
 import { BILL_TEMPLATES, BUDGET_CATEGORIES } from '../lib/demo'
 import { defaultPaydayISO, formatShortDate, formatSpendTime } from '../lib/dates'
 import { emptyEft, hasEftDetails, isSampleAccount, SA_BANKS } from '../lib/eft'
@@ -194,6 +195,23 @@ export function BudgetTab({
 
   return (
     <div className="tab-page">
+      <section className="spaces-strip" aria-label="Leftover compartments">
+        {compartmentViews(state).map((item) => (
+          <article key={`comp-${item.id}`} className="space-card">
+            <p className="eyebrow">{item.name}</p>
+            <strong className="money">
+              {formatMoney(Math.max(0, item.left), state.currency)} left of {formatMoney(item.allocated, state.currency)}
+            </strong>
+            <div className="meter">
+              <i
+                style={{ width: `${Math.min(100, item.ratio * 100)}%` }}
+                className={item.ratio >= 1 ? 'is-full' : item.ratio >= 0.8 ? 'is-warn' : ''}
+              />
+            </div>
+          </article>
+        ))}
+      </section>
+
       <section className="spaces-strip" aria-label="Spaces">
         <article className="space-card">
           <p className="eyebrow">Bills Space</p>
