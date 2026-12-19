@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
 import { BudgetTab } from './components/BudgetTab'
-import { EftPaySheet } from './components/EftPaySheet'
 import { HomeTab } from './components/HomeTab'
 import { NewPaydaySheet } from './components/NewPaydaySheet'
 import { NightOutTab } from './components/NightOutTab'
+import { PayTab } from './components/PayTab'
 import { PaydaySorterSheet } from './components/PaydaySorterSheet'
 import { ShareTab } from './components/ShareTab'
 import { SmsSheet } from './components/SmsSheet'
@@ -12,7 +12,7 @@ import { useTillPayday } from './hooks/useTillPayday'
 import { compartmentViews } from './lib/compartments'
 import { formatDaily, formatMoney, CURRENCIES } from './lib/money'
 import { compartmentLabel, type SmsCompartment } from './lib/sms'
-import type { Bill, TabId } from './types'
+import type { TabId } from './types'
 
 export default function App() {
   const app = useTillPayday()
@@ -21,14 +21,14 @@ export default function App() {
   const [sorterOpen, setSorterOpen] = useState(false)
   const [newPaydayOpen, setNewPaydayOpen] = useState(false)
   const [smsOpen, setSmsOpen] = useState(false)
-  const [payingBill, setPayingBill] = useState<Bill | null>(null)
+  const [shareOpen, setShareOpen] = useState(false)
   const [banner, setBanner] = useState('')
   const [homeEpoch, setHomeEpoch] = useState(0)
   const mainRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     mainRef.current?.scrollTo(0, 0)
-  }, [tab])
+  }, [tab, shareOpen])
 
   useEffect(() => {
     if (!banner) return
@@ -81,13 +81,17 @@ export default function App() {
         </header>
 
         <main className="app-main" ref={mainRef}>
-          {tab === 'home' && (
+          {shareOpen ? (
+            <ShareTab
+              state={app.state}
+              snapshot={app.snapshot}
+              onToggleHide={app.setHideShareAmounts}
+            />
+          ) : tab === 'home' ? (
             <HomeTab
               key={homeEpoch}
               state={app.state}
               snapshot={app.snapshot}
-              onBalance={app.setBalance}
-              onPayday={app.setPaydayDate}
               onLoadDemo={() => {
                 app.loadDemo()
                 setHomeEpoch((value) => value + 1)
@@ -97,56 +101,57 @@ export default function App() {
                 setHomeEpoch((value) => value + 1)
               }}
               onReset={() => setConfirmReset(true)}
-              onOpenBills={() => setTab('budget')}
+              onOpenPay={() => setTab('pay')}
+              onOpenNightOut={() => setTab('nightout')}
+              onOpenShare={() => setShareOpen(true)}
               onSortPayday={() => setSorterOpen(true)}
               onNewPayday={() => setNewPaydayOpen(true)}
               onOpenSms={() => setSmsOpen(true)}
               onHideProtected={app.setHideProtectedMoney}
-              onPayNow={setPayingBill}
-              onMarkPaid={app.markBillPaid}
-              onTogglePaid={app.toggleBillPaid}
-              onAddBill={app.addBill}
-              onUpdateBill={app.updateBill}
-              onDeleteBill={app.deleteBill}
+              onLogSpend={app.logSpend}
             />
-          )}
-          {tab === 'nightout' && (
-            <NightOutTab
-              state={app.state}
-              snapshot={app.snapshot}
-              lockActive={app.lockActive}
-              onSetCap={app.setNightCap}
-              onEnableLock={app.enableNightLock}
-              onSimulate={app.simulateCharge}
-            />
-          )}
-          {tab === 'budget' && (
-            <BudgetTab
+          ) : tab === 'pay' ? (
+            <PayTab
               state={app.state}
               snapshot={app.snapshot}
               onAdd={app.addBill}
               onUpdate={app.updateBill}
               onDelete={app.deleteBill}
-              onTogglePaid={app.toggleBillPaid}
               onMarkPaid={app.markBillPaid}
+              onNewPayday={() => setNewPaydayOpen(true)}
+            />
+          ) : tab === 'nightout' ? (
+            <NightOutTab
+              state={app.state}
+              snapshot={app.snapshot}
+              lockActive={app.lockActive}
+              onSetCap={app.setNightCap}
+              onSetTitle={app.setLimiterTitle}
+              onEnableLock={app.enableNightLock}
+              onSimulate={app.simulateCharge}
+            />
+          ) : (
+            <BudgetTab
+              state={app.state}
+              snapshot={app.snapshot}
               onSetBudget={app.setCategoryBudget}
               onSetCushion={app.setJanCushion}
               onAddSpace={app.addSpace}
               onUpdateSpace={app.updateSpace}
               onDeleteSpace={app.deleteSpace}
               onOpenNightOut={() => setTab('nightout')}
-            />
-          )}
-          {tab === 'share' && (
-            <ShareTab
-              state={app.state}
-              snapshot={app.snapshot}
-              onToggleHide={app.setHideShareAmounts}
+              onOpenPay={() => setTab('pay')}
             />
           )}
         </main>
 
-        <BottomNav tab={tab} onChange={setTab} />
+        <BottomNav
+          tab={tab}
+          onChange={(next) => {
+            setShareOpen(false)
+            setTab(next)
+          }}
+        />
 
         {!app.state.onboarded && (
           <div className="welcome-screen">
@@ -154,7 +159,7 @@ export default function App() {
               <p className="eyebrow">Januworry ends here</p>
               <h2>Make it to payday without guessing.</h2>
               <p>
-                TillPayday turns your salary, bills, and next payday into a live budget sheet with daily safe-to-spend.
+                TillPayday turns your salary, bills, and next payday into a live runway with daily safe-to-spend.
               </p>
               <button
                 type="button"
@@ -227,18 +232,6 @@ export default function App() {
             onConfirm={(input) => {
               app.confirmBankSpend({ amount: input.amount, category: input.category, note: input.note })
               fireSpendAlert(input.merchant, input.amount, input.compartment)
-            }}
-          />
-        )}
-
-        {payingBill && (
-          <EftPaySheet
-            bill={payingBill}
-            currency={app.state.currency}
-            onClose={() => setPayingBill(null)}
-            onConfirmPaid={() => {
-              app.markBillPaid(payingBill.id)
-              setPayingBill(null)
             }}
           />
         )}

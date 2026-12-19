@@ -7,7 +7,7 @@
   --blue-soft: #eaf4fc;
   --text: #111827;
   --muted: #64748b;
-  --green: #0f9d58;
+  --green: #16a34a;
   --green-soft: #e8f7ef;
   --amber: #d97706;
   --amber-soft: #fef3c7;
@@ -1259,6 +1259,218 @@ button {
   width: 100%;
   accent-color: var(--blue);
   min-height: 28px;
+}
+
+.runway-head,
+.runway-balances,
+.cash-split,
+.runway-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.days-pill {
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.runway-balances {
+  margin-top: 14px;
+}
+
+.runway-balances span,
+.cash-ring span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.runway-balances strong {
+  font-size: 22px;
+}
+
+.runway-track {
+  margin: 28px 0 8px;
+  padding-top: 16px;
+}
+
+.runway-line {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: #e8eef5;
+}
+
+.runway-line i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--blue);
+  transition: width 0.45s ease;
+}
+
+.runway-line b {
+  position: absolute;
+  top: -8px;
+  transform: translateX(-50%);
+  background: var(--blue);
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  transition: left 0.45s ease;
+}
+
+.runway-labels {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.cash-split {
+  align-items: flex-end;
+  margin-top: 8px;
+}
+
+.note-stack {
+  position: relative;
+  width: 168px;
+}
+
+.banknote {
+  position: absolute;
+  left: 0;
+  width: 156px;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.12));
+  transition: bottom 0.35s ease, opacity 0.35s ease;
+}
+
+.note-caption {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cash-ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.cash-ring-value {
+  transition: stroke-dashoffset 0.45s ease, stroke 0.35s ease;
+}
+
+.cash-ring-label {
+  font-size: 16px;
+  font-weight: 800;
+  fill: var(--text);
+}
+
+.estimate-pill {
+  margin-top: 14px;
+  border-radius: 999px;
+  padding: 10px 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.estimate-pill.is-good {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.estimate-pill.is-bad {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.whatif {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.whatif input[type='range'] {
+  width: 100%;
+  accent-color: var(--blue);
+}
+
+.coach-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.icon-card {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 18px;
+  padding: 12px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tone-blue .icon-badge,
+.icon-badge.tone-blue { background: #eaf4fc; color: #0077c8; }
+.tone-orange .icon-badge { background: #ffedd5; color: #ea580c; }
+.tone-amber .icon-badge { background: #fef3c7; color: #d97706; }
+.tone-green .icon-badge { background: #dcfce7; color: #16a34a; }
+
+.icon-card em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pay-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+  margin-top: 10px;
+}
+
+.pay-card-top {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.pay-card-top span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 @media (min-width: 480px) {

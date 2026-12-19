@@ -32,6 +32,7 @@ export function emptyState(now = new Date()): AppState {
     bills: [],
     spends: [],
     nightOut: {
+      title: 'Night Out',
       cap: 0,
       spent: 0,
       lockUntil: null,
@@ -116,6 +117,7 @@ export function demoSalaryState(now = new Date()): AppState {
     bills,
     spends: [],
     nightOut: {
+      title: 'Night Out',
       cap: leftover.takeaways,
       spent: 0,
       lockUntil: null,

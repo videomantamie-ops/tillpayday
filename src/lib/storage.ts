@@ -168,6 +168,7 @@ export function sanitizeState(raw: unknown): AppState {
       ? data.spends.map(sanitizeSpend).filter((spend): spend is Spend => Boolean(spend))
       : [],
     nightOut: {
+      title: asString((night as { title?: string }).title, 'Night Out').trim() || 'Night Out',
       cap: Math.max(0, asNumber(night.cap)),
       spent: Math.max(0, asNumber(night.spent)),
       lockUntil,

@@ -13,7 +13,7 @@ export type BudgetCategory = 'groceries' | 'transport' | 'food' | 'nightout' | '
 
 export type BillKind = 'rent' | 'school' | 'groceries' | 'transport' | 'debt' | 'other'
 
-export type TabId = 'home' | 'nightout' | 'budget' | 'share'
+export type TabId = 'home' | 'pay' | 'nightout' | 'budget'
 
 export type EftDetails = {
   payeeName: string
@@ -51,6 +51,7 @@ export type NightCharge = {
 }
 
 export type NightOutState = {
+  title: string
   cap: number
   spent: number
   lockUntil: number | null

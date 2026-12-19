@@ -169,7 +169,7 @@ export function useTillPayday() {
         if (amount - remaining > 0.001) {
           return {
             ok: false as const,
-            reason: `Night-out cap only has ${remaining.toFixed(2)} left. Open Night-Out to review the guard.`,
+            reason: `Limiter only has ${remaining.toFixed(2)} left. Open Limiter to review the cap.`,
           }
         }
       }
@@ -220,6 +220,11 @@ export function useTillPayday() {
     return { ok: true as const }
   }, [update])
 
+  const setLimiterTitle = useCallback((title: string) => {
+    const next = title.trim() || 'Night Out'
+    update((current) => ({ ...current, nightOut: { ...current.nightOut, title: next } }))
+  }, [update])
+
   const enableNightLock = useCallback(() => {
     update((current) => ({
       ...current,
@@ -243,7 +248,7 @@ export function useTillPayday() {
     if (cap <= 0) {
       return {
         status: 'invalid',
-        message: 'Set a night-out cap before tapping the demo card.',
+        message: 'Set a Limiter cap before tapping the demo card.',
         remainingBalance: current.balance,
         usedRatio: 0,
       }
@@ -489,6 +494,7 @@ export function useTillPayday() {
     setCategoryBudget,
     logSpend,
     setNightCap,
+    setLimiterTitle,
     enableNightLock,
     simulateCharge,
     resetNightSpent,

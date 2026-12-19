@@ -12,18 +12,23 @@ type Props = {
   snapshot: Snapshot
   lockActive: boolean
   onSetCap: (cap: number) => { ok: boolean; reason?: string }
+  onSetTitle: (title: string) => void
   onEnableLock: () => void
   onSimulate: (label: string, amount: number) => ChargeResult
 }
 
-export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLock, onSimulate }: Props) {
+const LIMITER_PRESETS = ['Night Out', 'Shopping', 'Takeaways', 'Weekend Trip', 'Online Spends']
+
+export function NightOutTab({ state, snapshot, lockActive, onSetCap, onSetTitle, onEnableLock, onSimulate }: Props) {
   const [capDraft, setCapDraft] = useState<string | null>(null)
+  const [titleDraft, setTitleDraft] = useState(state.nightOut.title || 'Night Out')
   const [plannedRaw, setPlannedRaw] = useState('')
   const [customRaw, setCustomRaw] = useState('')
   const [notice, setNotice] = useState('')
   const [warning, setWarning] = useState('')
   const [declined, setDeclined] = useState<ChargeResult | null>(null)
   const capRaw = capDraft ?? (state.nightOut.cap ? String(state.nightOut.cap) : '')
+  const limiterTitle = state.nightOut.title || 'Night Out'
 
   const planned = parseAmount(plannedRaw) ?? 0
   const projection = useMemo(
@@ -41,7 +46,8 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
     }
     const result = onSetCap(parsed)
     setCapDraft(null)
-    setNotice(result.ok ? `Night-out cap set to ${formatMoney(parsed, state.currency)}.` : result.reason ?? '')
+    onSetTitle(titleDraft)
+    setNotice(result.ok ? `${titleDraft.trim() || limiterTitle} limiter set to ${formatMoney(parsed, state.currency)}.` : result.reason ?? '')
   }
 
   function tapCharge(label: string, amount: number) {
@@ -69,11 +75,35 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
     <div className="tab-page">
       <section className="panel">
         <div className="panel-head">
-          <h2>Night-Out Cap</h2>
-          <p>Set a ceiling before you go out.</p>
+          <h2>Limiter</h2>
+          <p>Cap anything you want to keep in check.</p>
+        </div>
+        <div className="chip-row">
+          {LIMITER_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className={`chip ${titleDraft === preset ? 'is-active' : ''}`}
+              onClick={() => {
+                setTitleDraft(preset)
+                onSetTitle(preset)
+              }}
+            >
+              {preset}
+            </button>
+          ))}
         </div>
         <label className="field">
-          <span>Event spending cap</span>
+          <span>Custom title</span>
+          <input
+            value={titleDraft}
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onBlur={() => onSetTitle(titleDraft)}
+            placeholder="Weekend Trip"
+          />
+        </label>
+        <label className="field">
+          <span>{limiterTitle} spending cap</span>
           <input
             inputMode="decimal"
             value={capRaw}
@@ -103,7 +133,7 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
         )}
         <div className="cap-meter">
           <div className="cap-meter-top">
-            <span>Spent tonight</span>
+            <span>Spent on {limiterTitle}</span>
             <strong>
               {formatMoney(state.nightOut.spent, state.currency)} / {formatMoney(state.nightOut.cap, state.currency)}
             </strong>
@@ -171,7 +201,7 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
           <p className="card-number">•••• 1901  ••••  0825</p>
           <div className="virtual-card-bottom">
             <div>
-              <span>Night-out cap</span>
+              <span>{limiterTitle} cap</span>
               <strong>{formatMoney(state.nightOut.cap, state.currency)}</strong>
             </div>
             <div>
@@ -204,7 +234,7 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
           ))}
         </div>
         <label className="field">
-          <span>Custom bar / club charge</span>
+          <span>Custom {limiterTitle} charge</span>
           <input
             inputMode="decimal"
             value={customRaw}
@@ -248,7 +278,7 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
       {declined && (
         <div className="decline-screen" role="alertdialog" aria-modal="true" aria-labelledby="decline-title">
           <div className="decline-card">
-            <p className="eyebrow">Night-Out Guard</p>
+            <p className="eyebrow">{limiterTitle} Limiter</p>
             <h2 id="decline-title">Declined — Cap Reached</h2>
             <p>
               Your remaining {formatMoney(declined.remainingBalance, state.currency)} is safe.

@@ -1,150 +1,263 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { compartmentViews } from '../lib/compartments'
-import { BILL_TEMPLATES } from '../lib/demo'
-import { defaultPaydayISO, formatShortDate } from '../lib/dates'
-import { bandLabel } from '../lib/calc'
+import {
+  cashPercent,
+  coachTips,
+  formatDayMonth,
+  noteFor,
+  paydayEstimate,
+  previousPaydayISO,
+  runwayProgress,
+  stackCaption,
+  stackCount,
+} from '../lib/cash'
 import { formatDaily, formatMoney, parseAmount } from '../lib/money'
 import { recalcSentence } from '../lib/recalc'
-import { tankBand, tankCopy, tankPercent } from '../lib/tank'
-import type { AppState, Bill, BillKind, Snapshot } from '../types'
-import { FuelGauge } from './FuelGauge'
+import type { AppState, CompartmentId, Snapshot, SpendCategory } from '../types'
+import { BanknoteStack } from './BanknoteStack'
+import { CashRing } from './CashRing'
+import { BasketIcon, DrumstickIcon, HouseIcon, PumpIcon } from './PayIcon'
 
 type Props = {
   state: AppState
   snapshot: Snapshot
-  onBalance: (value: number) => void
-  onPayday: (value: string) => void
   onLoadDemo: () => void
   onLoadSalaryDemo: () => void
   onReset: () => void
-  onOpenBills: () => void
+  onOpenPay: () => void
+  onOpenNightOut: () => void
+  onOpenShare: () => void
   onSortPayday: () => void
   onNewPayday: () => void
   onOpenSms: () => void
   onHideProtected: (hide: boolean) => void
-  onPayNow: (bill: Bill) => void
-  onMarkPaid: (id: string) => void
-  onTogglePaid: (id: string) => void
-  onAddBill: (input: { name: string; amount: number; dueDate: string; kind: BillKind }) => void
-  onUpdateBill: (id: string, patch: Partial<Bill>) => void
-  onDeleteBill: (id: string) => void
+  onLogSpend: (input: { amount: number; category: SpendCategory; note?: string }) => { ok: boolean; reason?: string }
 }
 
 export function HomeTab({
   state,
   snapshot,
-  onBalance,
-  onPayday,
   onLoadDemo,
   onLoadSalaryDemo,
   onReset,
-  onOpenBills,
+  onOpenPay,
+  onOpenNightOut,
+  onOpenShare,
   onSortPayday,
   onNewPayday,
   onOpenSms,
   onHideProtected,
-  onPayNow,
-  onMarkPaid,
-  onTogglePaid,
-  onAddBill,
-  onUpdateBill,
-  onDeleteBill,
+  onLogSpend,
 }: Props) {
   const hideProtected = state.hideProtectedMoney
-  const [gaugeMode, setGaugeMode] = useState<'fuel' | 'battery'>(() => {
-    try {
-      return localStorage.getItem('tillpayday.gauge') === 'battery' ? 'battery' : 'fuel'
-    } catch {
-      return 'fuel'
-    }
-  })
-  const [setupOpen, setSetupOpen] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [amountRaw, setAmountRaw] = useState('')
-  const [kind, setKind] = useState<BillKind>('other')
+  const [whatIf, setWhatIf] = useState(0)
+  const [activeCard, setActiveCard] = useState<string | null>(null)
+  const [spendRaw, setSpendRaw] = useState('')
+  const [flash, setFlash] = useState('')
+
+  const previewPool = Math.max(0, snapshot.pool - whatIf)
+  const previewDaily = snapshot.daysForMath > 0 ? previewPool / snapshot.daysForMath : 0
+  const percent = cashPercent(state, snapshot, whatIf)
+  const note = noteFor(state.currency, percent)
+  const estimate = paydayEstimate(state, snapshot, whatIf)
+  const progress = runwayProgress(state.paydayDate)
+  const tips = coachTips(state, snapshot, state.currency)
   const compartments = compartmentViews(state)
+  const rentBill = state.bills.find((bill) => bill.kind === 'rent') ?? state.bills[0]
   const sentence = recalcSentence(state, snapshot, state.currency, hideProtected)
-  const shortfall = snapshot.unpaidBills - state.balance > 0.009
-  const tank = tankPercent(state, snapshot)
-  const band = tankBand(tank)
-  const tankStatus = tankCopy(band)
+  const daysLabel = snapshot.paydayPassed
+    ? 'Payday passed'
+    : snapshot.paydayToday
+      ? 'Payday is today'
+      : `${snapshot.daysLeft} days left till payday`
 
-  function setMode(mode: 'fuel' | 'battery') {
-    setGaugeMode(mode)
-    try {
-      localStorage.setItem('tillpayday.gauge', mode)
-    } catch {
-      // Preference is optional.
+  const cards = useMemo(
+    () => [
+      {
+        id: 'rent',
+        name: 'Rent / Home',
+        left: rentBill ? (rentBill.paid ? 0 : rentBill.amount) : 0,
+        allocated: rentBill?.amount ?? 0,
+        tone: 'blue',
+        icon: HouseIcon,
+      },
+      ...compartments.map((item) => ({
+        id: item.id,
+        name: item.id === 'fuel' ? 'Fuel' : item.id === 'takeaways' ? 'Takeaways' : 'Groceries',
+        left: item.left,
+        allocated: item.allocated,
+        tone: item.id === 'fuel' ? 'orange' : item.id === 'takeaways' ? 'amber' : 'green',
+        icon: item.id === 'fuel' ? PumpIcon : item.id === 'takeaways' ? DrumstickIcon : BasketIcon,
+      })),
+    ],
+    [compartments, rentBill],
+  )
+
+  function logCard(id: string) {
+    const amount = parseAmount(spendRaw)
+    if (amount === null || amount <= 0) {
+      setFlash('Enter a spend amount first.')
+      return
     }
-  }
-
-  function addLine() {
-    const amount = parseAmount(amountRaw)
-    if (!name.trim() || amount === null || amount < 0) return
-    onAddBill({
-      name: name.trim(),
-      amount,
-      dueDate: state.paydayDate || defaultPaydayISO(),
-      kind,
-    })
-    setName('')
-    setAmountRaw('')
-    setAdding(false)
+    const category: SpendCategory = id === 'fuel' ? 'transport' : id === 'takeaways' ? 'nightout' : 'groceries'
+    const result = onLogSpend({ amount, category, note: id })
+    if (!result.ok) {
+      setFlash(result.reason ?? 'Could not log that spend.')
+      return
+    }
+    setSpendRaw('')
+    setActiveCard(null)
+    setFlash(`Logged ${formatMoney(amount, state.currency)}.`)
   }
 
   return (
     <div className="tab-page">
-      <section className={`hero-card band-${snapshot.band}`}>
-        <FuelGauge percent={tank} band={band} mode={gaugeMode} onMode={setMode} />
-        <div className={`tank-badge band-${band}`}>{tankStatus.badge}</div>
-        <p className="tank-line">{tankStatus.line}</p>
-        <div className="hero-metrics range-metrics">
+      <section className="hero-card runway-hero">
+        <div className="runway-head">
+          <span className="days-pill">{daysLabel}</span>
+          <span className="muted">{formatDayMonth(state.paydayDate)}</span>
+        </div>
+        <div className="runway-balances">
           <div>
-            <span>Daily Safe-to-Spend</span>
-            <strong className="money">{formatDaily(snapshot.daily, state.currency)}</strong>
+            <span>Balance</span>
+            <strong className="money">{hideProtected ? '••••' : formatMoney(state.balance, state.currency)}</strong>
           </div>
           <div>
-            <span>Tank left</span>
-            <strong>{tank}%</strong>
-          </div>
-          <div>
-            <span>Days Till Payday</span>
-            <strong>{snapshot.paydayPassed ? 'Passed' : snapshot.paydayToday ? 'Today' : snapshot.daysLeft}</strong>
+            <span>Daily safe-to-spend</span>
+            <strong className="money">{formatDaily(previewDaily, state.currency)}</strong>
           </div>
         </div>
-        <div className="hero-top balance-row">
-          <div>
-            <p className="eyebrow">Current Balance</p>
-            <p className="hero-amount money">
-              {hideProtected ? '••••' : formatMoney(state.balance, state.currency)}
-            </p>
-            <p className="hero-sub">
-              {hideProtected
-                ? 'Protected money hidden'
-                : `Monthly salary ${formatMoney(state.monthlySalary || state.balance, state.currency)}`}
-            </p>
+
+        <div className="runway-track" aria-label="Payday runway">
+          <div className="runway-line">
+            <i style={{ width: `${progress * 100}%` }} />
+            <b style={{ left: `${Math.min(92, Math.max(8, progress * 100))}%` }}>Today</b>
           </div>
-          <span className={`status-pill band-${snapshot.band}`}>
-            {snapshot.band === 'danger' ? 'Danger Zone' : bandLabel(snapshot.band)} · {snapshot.score}
-          </span>
+          <div className="runway-labels">
+            <span>Payday · {formatDayMonth(previousPaydayISO(state.paydayDate))}</span>
+            <span>Next Payday · {formatDayMonth(state.paydayDate)}</span>
+          </div>
         </div>
-        <p className={`recalc-line ${shortfall && !hideProtected ? 'is-danger' : ''}`}>{sentence}</p>
+
+        <div className="cash-split">
+          <BanknoteStack note={note} count={stackCount(percent)} caption={stackCaption(note, percent)} />
+          <CashRing
+            percent={percent}
+            amountLabel={hideProtected ? '••••' : formatMoney(previewPool, state.currency)}
+          />
+        </div>
+
+        <div className={`estimate-pill ${estimate >= 0 ? 'is-good' : 'is-bad'}`}>
+          {estimate >= 0
+            ? `Est. next payday: +${formatMoney(estimate, state.currency)} left`
+            : `Est. next payday: -${formatMoney(Math.abs(estimate), state.currency)} shortfall`}
+        </div>
+
+        <label className="whatif">
+          <span>What if I spend? {formatMoney(whatIf, state.currency)}</span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(100, Math.round(Math.max(0, snapshot.pool)))}
+            step={10}
+            value={whatIf}
+            onChange={(event) => setWhatIf(Number(event.target.value))}
+          />
+        </label>
+        {whatIf > 0 && (
+          <button type="button" className="text-btn" onClick={() => setWhatIf(0)}>
+            Reset
+          </button>
+        )}
+        <p className="recalc-line">{sentence}</p>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Payday Survival & Saving Plan</h2>
+          <p>
+            {daysLabel} · safe daily cap {formatDaily(snapshot.daily, state.currency)}
+          </p>
+        </div>
+        <ul className="coach-list">
+          {tips.map((tip) => (
+            <li key={tip}>{tip}</li>
+          ))}
+        </ul>
+        <div className="home-action-row">
+          <button type="button" className="btn btn-secondary" onClick={onOpenPay}>
+            Pay / EFT
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onOpenNightOut}>
+            Set a Limiter
+          </button>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>This stretch</h2>
+          <p>Tap a card to log a spend or open Pay / EFT.</p>
+        </div>
+        <div className="icon-grid">
+          {cards.map((card) => {
+            const Icon = card.icon
+            const ratio = card.allocated > 0 ? Math.min(100, ((card.allocated - Math.max(0, card.left)) / card.allocated) * 100) : 0
+            return (
+              <button
+                key={card.id}
+                type="button"
+                className={`icon-card tone-${card.tone}`}
+                onClick={() => {
+                  if (card.id === 'rent') onOpenPay()
+                  else setActiveCard(card.id)
+                }}
+              >
+                <span className="icon-badge">
+                  <Icon />
+                </span>
+                <strong>{card.name}</strong>
+                <em className="money">
+                  {hideProtected ? '••••' : `${formatMoney(Math.max(0, card.left), state.currency)} left`}
+                </em>
+                <span className="meter">
+                  <i style={{ width: `${ratio}%` }} />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        {activeCard && activeCard !== 'rent' && (
+          <div className="stack">
+            <label className="field">
+              <span>Log spend</span>
+              <input
+                inputMode="decimal"
+                value={spendRaw}
+                onChange={(event) => setSpendRaw(event.target.value)}
+                placeholder="0.00"
+              />
+            </label>
+            <button type="button" className="btn btn-primary" onClick={() => logCard(activeCard as CompartmentId)}>
+              Save spend
+            </button>
+          </div>
+        )}
+        {flash && <p className="flash">{flash}</p>}
       </section>
 
       <section className="panel home-actions">
+        <button type="button" className="btn btn-primary" onClick={onOpenSms}>
+          Log / Parse Bank SMS
+        </button>
         <div className="home-action-row">
-          <button type="button" className="btn btn-primary" onClick={onNewPayday}>
+          <button type="button" className="btn btn-secondary" onClick={onNewPayday}>
             New Payday
           </button>
           <button type="button" className="btn btn-secondary" onClick={onSortPayday}>
             Sort Payday
           </button>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={onOpenSms}>
-          Log / Parse Bank SMS
-        </button>
         <label className="toggle-row">
           <span>Hide protected money</span>
           <input
@@ -153,176 +266,9 @@ export function HomeTab({
             onChange={(event) => onHideProtected(event.target.checked)}
           />
         </label>
-      </section>
-
-      {shortfall && !hideProtected && (
-        <div className="banner banner-danger" role="alert">
-          {sentence}
-        </div>
-      )}
-
-      <section className="panel">
-        <div className="panel-head tight">
-          <div>
-            <h2>Monthly Budget Sheet</h2>
-            <p>Fixed expenses for this payday stretch.</p>
-          </div>
-          <button type="button" className="text-btn" onClick={() => setAdding((open) => !open)}>
-            {adding ? 'Close' : 'Add'}
-          </button>
-        </div>
-        {adding && (
-          <div className="stack">
-            <div className="chip-row">
-              {BILL_TEMPLATES.map((template) => (
-                <button
-                  key={template.kind + template.name}
-                  type="button"
-                  className={`chip ${name === template.name ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setKind(template.kind)
-                    setName(template.name)
-                  }}
-                >
-                  {template.name}
-                </button>
-              ))}
-            </div>
-            <label className="field">
-              <span>Name</span>
-              <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Rent" />
-            </label>
-            <label className="field">
-              <span>Amount</span>
-              <input inputMode="decimal" value={amountRaw} onChange={(event) => setAmountRaw(event.target.value)} />
-            </label>
-            <button type="button" className="btn btn-primary" onClick={addLine}>
-              Save line item
-            </button>
-          </div>
-        )}
-        {state.bills.length === 0 ? (
-          <p className="muted">No fixed expenses yet. Add Rent, School Fees, or Debit Orders.</p>
-        ) : (
-          <ul className="sheet-list">
-            {state.bills.map((bill) => (
-              <li key={bill.id}>
-                {editingId === bill.id ? (
-                  <div className="stack">
-                    <input value={bill.name} onChange={(event) => onUpdateBill(bill.id, { name: event.target.value })} />
-                    <input
-                      inputMode="decimal"
-                      value={String(bill.amount)}
-                      onChange={(event) => onUpdateBill(bill.id, { amount: parseAmount(event.target.value) ?? 0 })}
-                    />
-                    <button type="button" className="btn btn-secondary" onClick={() => setEditingId(null)}>
-                      Done
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="sheet-row">
-                      <div>
-                        <strong>{bill.name}</strong>
-                        <span>{hideProtected ? 'Amount hidden' : formatMoney(bill.amount, state.currency)}</span>
-                      </div>
-                      <span className={`status-pill ${bill.paid ? 'band-safe' : 'band-tight'}`}>
-                        {bill.paid ? 'Paid' : 'To Pay'}
-                      </span>
-                    </div>
-                    <div className="bill-actions">
-                      {!bill.paid && (
-                        <button type="button" className="btn-eft" onClick={() => onPayNow(bill)}>
-                          Pay Now
-                        </button>
-                      )}
-                      {!bill.paid ? (
-                        <button type="button" className="text-btn" onClick={() => onMarkPaid(bill.id)}>
-                          Mark Paid
-                        </button>
-                      ) : (
-                        <button type="button" className="paid-pill" onClick={() => onTogglePaid(bill.id)}>
-                          Paid
-                        </button>
-                      )}
-                      <button type="button" className="text-btn" onClick={() => setEditingId(bill.id)}>
-                        Edit
-                      </button>
-                      <button type="button" className="text-btn danger" onClick={() => onDeleteBill(bill.id)}>
-                        Remove
-                      </button>
-                    </div>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Leftover Compartments</h2>
-          <p>What remains after fixed bills, split into pockets.</p>
-        </div>
-        <div className="spaces-strip">
-          {compartments.map((item) => (
-            <article key={item.id} className="space-card">
-              <p className="eyebrow">{item.name}</p>
-              <strong className="money">
-                {hideProtected
-                  ? '••••'
-                  : `${formatMoney(Math.max(0, item.left), state.currency)} left of ${formatMoney(item.allocated, state.currency)}`}
-              </strong>
-              <div className="meter">
-                <i
-                  style={{ width: `${Math.min(100, item.ratio * 100)}%` }}
-                  className={item.ratio >= 1 ? 'is-full' : item.ratio >= 0.8 ? 'is-warn' : ''}
-                />
-              </div>
-            </article>
-          ))}
-          {state.spaces.map((space) => (
-            <article key={space.id} className="space-card">
-              <p className="eyebrow">{space.name}</p>
-              <strong className="money">
-                {hideProtected ? '••••' : `${formatMoney(space.target, state.currency)} reserved`}
-              </strong>
-            </article>
-          ))}
-        </div>
-        <button type="button" className="text-btn" onClick={onOpenBills}>
-          Manage Spaces
+        <button type="button" className="text-btn" onClick={onOpenShare}>
+          Share survival card
         </button>
-      </section>
-
-      <section className="panel">
-        <button type="button" className="accordion" onClick={() => setSetupOpen((open) => !open)}>
-          <div>
-            <h2>Payday setup</h2>
-            <p>
-              {hideProtected ? 'Protected amounts hidden' : formatMoney(state.balance, state.currency)} · payday{' '}
-              {formatShortDate(state.paydayDate)}
-            </p>
-          </div>
-          <span>{setupOpen ? 'Hide' : 'Edit'}</span>
-        </button>
-        {setupOpen && (
-          <div className="stack">
-            <label className="field">
-              <span>Current balance</span>
-              <input
-                inputMode="decimal"
-                value={String(state.balance)}
-                onChange={(event) => onBalance(parseAmount(event.target.value) ?? 0)}
-              />
-            </label>
-            <label className="field">
-              <span>Next payday</span>
-              <input type="date" value={state.paydayDate} onChange={(event) => onPayday(event.target.value)} />
-            </label>
-          </div>
-        )}
       </section>
 
       <section className="panel actions-panel">

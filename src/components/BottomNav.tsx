@@ -1,11 +1,12 @@
 import type { TabId } from '../types'
-import { HomeIcon, MoonIcon, ShareIcon, ShieldIcon } from './Icons'
+import { HomeIcon, MoonIcon, ShieldIcon } from './Icons'
+import { PayIcon } from './PayIcon'
 
 const TABS: { id: TabId; label: string; icon: typeof HomeIcon }[] = [
   { id: 'home', label: 'Home', icon: HomeIcon },
-  { id: 'nightout', label: 'Night-Out', icon: MoonIcon },
+  { id: 'pay', label: 'Pay / EFT', icon: PayIcon },
+  { id: 'nightout', label: 'Limiter', icon: MoonIcon },
   { id: 'budget', label: 'Spaces', icon: ShieldIcon },
-  { id: 'share', label: 'Share', icon: ShareIcon },
 ]
 
 type Props = {
