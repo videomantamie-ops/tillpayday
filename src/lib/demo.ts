@@ -1,4 +1,4 @@
-import type { AppState, Bill, BudgetCategory, CategoryBudgets, EftDetails } from '../types'
+import type { AppState, Bill, BudgetCategory, CategoryBudgets, CustomSpace, EftDetails } from '../types'
 import { addDays, defaultPaydayISO, toISODate } from './dates'
 import { emptyEft } from './eft'
 import { uid } from './ids'
@@ -36,7 +36,11 @@ export function emptyState(now = new Date()): AppState {
       charges: [],
     },
     hideShareAmounts: false,
+    hideProtectedMoney: false,
     categoryBudgets: { ...EMPTY_BUDGETS },
+    billsReserve: 0,
+    janCushion: 0,
+    spaces: [] as CustomSpace[],
   }
 }
 
@@ -111,7 +115,11 @@ export function demoDecemberState(now = new Date()): AppState {
       charges: [],
     },
     hideShareAmounts: false,
+    hideProtectedMoney: false,
     categoryBudgets: { ...DEMO_BUDGETS },
+    billsReserve: 0,
+    janCushion: 0,
+    spaces: [],
   }
 }
 

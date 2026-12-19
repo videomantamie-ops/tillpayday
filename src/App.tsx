@@ -3,6 +3,7 @@ import { BottomNav } from './components/BottomNav'
 import { BudgetTab } from './components/BudgetTab'
 import { HomeTab } from './components/HomeTab'
 import { NightOutTab } from './components/NightOutTab'
+import { PaydaySorterSheet } from './components/PaydaySorterSheet'
 import { ShareTab } from './components/ShareTab'
 import { useTillPayday } from './hooks/useTillPayday'
 import { CURRENCIES } from './lib/money'
@@ -12,6 +13,7 @@ export default function App() {
   const app = useTillPayday()
   const [tab, setTab] = useState<TabId>('home')
   const [confirmReset, setConfirmReset] = useState(false)
+  const [sorterOpen, setSorterOpen] = useState(false)
   const [homeEpoch, setHomeEpoch] = useState(0)
   const mainRef = useRef<HTMLElement>(null)
 
@@ -54,6 +56,8 @@ export default function App() {
               }}
               onReset={() => setConfirmReset(true)}
               onOpenBills={() => setTab('budget')}
+              onSortPayday={() => setSorterOpen(true)}
+              onHideProtected={app.setHideProtectedMoney}
             />
           )}
           {tab === 'nightout' && (
@@ -76,6 +80,11 @@ export default function App() {
               onTogglePaid={app.toggleBillPaid}
               onMarkPaid={app.markBillPaid}
               onSetBudget={app.setCategoryBudget}
+              onSetCushion={app.setJanCushion}
+              onAddSpace={app.addSpace}
+              onUpdateSpace={app.updateSpace}
+              onDeleteSpace={app.deleteSpace}
+              onOpenNightOut={() => setTab('nightout')}
             />
           )}
           {tab === 'share' && (
@@ -116,6 +125,18 @@ export default function App() {
                   app.completeOnboarding()
                   setHomeEpoch((value) => value + 1)
                   setTab('home')
+                  setSorterOpen(true)
+                }}
+              >
+                Sort Payday
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  app.completeOnboarding()
+                  setHomeEpoch((value) => value + 1)
+                  setTab('home')
                 }}
               >
                 Enter my real numbers
@@ -124,11 +145,26 @@ export default function App() {
           </div>
         )}
 
+        {sorterOpen && (
+          <PaydaySorterSheet
+            currency={app.state.currency}
+            initialAmount={app.state.balance}
+            initialDate={app.state.paydayDate}
+            unpaidBills={app.snapshot.unpaidBills}
+            initialBills={app.snapshot.billsProtected}
+            initialNightOut={app.state.nightOut.cap}
+            initialCushion={app.state.janCushion}
+            customProtected={app.snapshot.customProtected}
+            onClose={() => setSorterOpen(false)}
+            onApply={app.applyPaydaySplit}
+          />
+        )}
+
         {confirmReset && (
           <div className="welcome-screen">
             <div className="welcome-card">
               <h2>Reset TillPayday?</h2>
-              <p>This clears balance, bills, spends, budgets, EFT payees, and the night-out cap from this device.</p>
+              <p>This clears balance, bills, spends, Spaces, EFT payees, and the night-out cap from this device.</p>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -140,6 +176,20 @@ export default function App() {
                 }}
               >
                 Yes, reset everything
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  app.resetAll()
+                  app.completeOnboarding()
+                  setConfirmReset(false)
+                  setHomeEpoch((value) => value + 1)
+                  setTab('home')
+                  setSorterOpen(true)
+                }}
+              >
+                Reset and Sort Payday
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setConfirmReset(false)}>
                 Keep my numbers

@@ -6,7 +6,17 @@ import { clampMoney } from '../lib/money'
 import { nextLockUntil } from '../lib/dates'
 import { clearState, loadState, saveState } from '../lib/storage'
 import { emptyEft } from '../lib/eft'
-import type { AppState, Bill, BillKind, BudgetCategory, CurrencyCode, EftDetails, SpendCategory } from '../types'
+import type {
+  AppState,
+  Bill,
+  BillKind,
+  BudgetCategory,
+  CurrencyCode,
+  CustomSpace,
+  EftDetails,
+  SpendCategory,
+} from '../types'
+import type { PaydaySplit } from '../lib/spaces'
 
 export type ChargeResult = {
   status: 'approved' | 'declined' | 'warning' | 'invalid'
@@ -51,6 +61,15 @@ export function useTillPayday() {
   const setPaydayDate = useCallback((paydayDate: string) => update({ paydayDate }), [update])
   const setHideShareAmounts = useCallback(
     (hideShareAmounts: boolean) => update({ hideShareAmounts }),
+    [update],
+  )
+  const setHideProtectedMoney = useCallback(
+    (hideProtectedMoney: boolean) => update({ hideProtectedMoney }),
+    [update],
+  )
+  const setJanCushion = useCallback((janCushion: number) => update({ janCushion: Math.max(0, clampMoney(janCushion)) }), [update])
+  const setBillsReserve = useCallback(
+    (billsReserve: number) => update({ billsReserve: Math.max(0, clampMoney(billsReserve)) }),
     [update],
   )
 
@@ -287,6 +306,60 @@ export function useTillPayday() {
     })
   }, [update])
 
+  const applyPaydaySplit = useCallback((split: PaydaySplit) => {
+    const current = stateRef.current
+    const amount = Math.max(0, clampMoney(split.amount))
+    const nightOut = Math.max(0, clampMoney(split.nightOut))
+    if (isLockActive(current.nightOut.lockUntil) && nightOut > current.nightOut.cap) {
+      return {
+        ok: false as const,
+        reason: 'Lock Active. You can lower the night-out cap, but you cannot raise it until morning.',
+      }
+    }
+    update((prev) => ({
+      ...prev,
+      onboarded: true,
+      balance: amount,
+      paydayDate: split.paydayDate,
+      billsReserve: Math.max(0, clampMoney(split.bills)),
+      janCushion: Math.max(0, clampMoney(split.cushion)),
+      nightOut: { ...prev.nightOut, cap: nightOut },
+    }))
+    return { ok: true as const }
+  }, [update])
+
+  const addSpace = useCallback((input: { name: string; target: number; protected: boolean }) => {
+    const name = input.name.trim()
+    if (!name) return
+    const space: CustomSpace = {
+      id: uid('space'),
+      name,
+      target: Math.max(0, clampMoney(input.target)),
+      protected: input.protected,
+    }
+    update((current) => ({ ...current, spaces: [...current.spaces, space] }))
+  }, [update])
+
+  const updateSpace = useCallback((id: string, patch: Partial<CustomSpace>) => {
+    update((current) => ({
+      ...current,
+      spaces: current.spaces.map((space) =>
+        space.id === id
+          ? {
+              ...space,
+              ...patch,
+              name: patch.name === undefined ? space.name : patch.name.trim() || space.name,
+              target: patch.target === undefined ? space.target : Math.max(0, clampMoney(patch.target)),
+            }
+          : space,
+      ),
+    }))
+  }, [update])
+
+  const deleteSpace = useCallback((id: string) => {
+    update((current) => ({ ...current, spaces: current.spaces.filter((space) => space.id !== id) }))
+  }, [update])
+
   const setCategoryBudget = useCallback((category: BudgetCategory, amount: number) => {
     update((current) => ({
       ...current,
@@ -313,6 +386,13 @@ export function useTillPayday() {
     setBalance,
     setPaydayDate,
     setHideShareAmounts,
+    setHideProtectedMoney,
+    setJanCushion,
+    setBillsReserve,
+    applyPaydaySplit,
+    addSpace,
+    updateSpace,
+    deleteSpace,
     completeOnboarding,
     loadDemo,
     resetAll,

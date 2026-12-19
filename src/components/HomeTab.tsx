@@ -14,6 +14,8 @@ type Props = {
   onLoadDemo: () => void
   onReset: () => void
   onOpenBills: () => void
+  onSortPayday: () => void
+  onHideProtected: (hide: boolean) => void
 }
 
 export function HomeTab({
@@ -25,7 +27,10 @@ export function HomeTab({
   onLoadDemo,
   onReset,
   onOpenBills,
+  onSortPayday,
+  onHideProtected,
 }: Props) {
+  const hideProtected = state.hideProtectedMoney
   const [amountRaw, setAmountRaw] = useState('')
   const [category, setCategory] = useState<SpendCategory>('food')
   const [note, setNote] = useState('')
@@ -59,34 +64,54 @@ export function HomeTab({
             <p className="eyebrow">Daily Safe-to-Spend</p>
             <p className="hero-amount money">{formatDaily(snapshot.daily, state.currency)}</p>
             <p className="hero-sub">
-              {snapshot.deficit > 0
-                ? 'Bills already exceed your balance'
-                : `${formatMoney(Math.max(0, snapshot.pool), state.currency)} left after bills`}
+              {hideProtected
+                ? `${snapshot.paydayPassed ? 'Payday passed' : `${snapshot.daysLeft} days till payday`}`
+                : snapshot.deficit > 0
+                  ? 'Protected Spaces already exceed your balance'
+                  : `${formatMoney(Math.max(0, snapshot.pool), state.currency)} left to spend`}
             </p>
           </div>
           <span className={`status-pill band-${snapshot.band}`}>
             {snapshot.band === 'danger' ? 'Danger Zone' : bandLabel(snapshot.band)} · {snapshot.score}
           </span>
         </div>
-        <div className="hero-metrics">
+        <div className={`hero-metrics ${hideProtected ? 'is-shielded' : ''}`}>
           <div>
             <span>Days Left</span>
             <strong>{snapshot.paydayPassed ? 'Passed' : snapshot.paydayToday ? 'Today' : snapshot.daysLeft}</strong>
           </div>
-          <div>
-            <span>Today</span>
-            <strong className="money">{formatMoney(snapshot.todaySpent, state.currency)}</strong>
-          </div>
-          <div>
-            <span>Balance</span>
-            <strong className="money">{formatMoney(state.balance, state.currency)}</strong>
-          </div>
+          {!hideProtected && (
+            <>
+              <div>
+                <span>Today</span>
+                <strong className="money">{formatMoney(snapshot.todaySpent, state.currency)}</strong>
+              </div>
+              <div>
+                <span>Balance</span>
+                <strong className="money">{formatMoney(state.balance, state.currency)}</strong>
+              </div>
+            </>
+          )}
         </div>
+      </section>
+
+      <section className="panel home-actions">
+        <button type="button" className="btn btn-primary" onClick={onSortPayday}>
+          Sort Payday
+        </button>
+        <label className="toggle-row">
+          <span>Hide protected money</span>
+          <input
+            type="checkbox"
+            checked={hideProtected}
+            onChange={(event) => onHideProtected(event.target.checked)}
+          />
+        </label>
       </section>
 
       {snapshot.deficit > 0 && (
         <div className="banner banner-danger" role="alert">
-          Bills exceed your balance by {formatMoney(snapshot.deficit, state.currency)}. Daily safe-to-spend is{' '}
+          Protected Spaces exceed your balance by {formatMoney(snapshot.deficit, state.currency)}. Daily safe-to-spend is{' '}
           {formatMoney(0, state.currency)} until the gap is covered.
         </div>
       )}
@@ -145,7 +170,8 @@ export function HomeTab({
           <div>
             <h2>Payday setup</h2>
             <p>
-              {formatMoney(state.balance, state.currency)} · payday {formatShortDate(state.paydayDate)}
+              {hideProtected ? 'Protected amounts hidden' : formatMoney(state.balance, state.currency)} · payday{' '}
+              {formatShortDate(state.paydayDate)}
             </p>
           </div>
           <span>{setupOpen ? 'Hide' : 'Edit'}</span>
@@ -189,7 +215,11 @@ export function HomeTab({
                   ))}
                 </ul>
               )}
-              <p className="muted">Unpaid bills reserved: {formatMoney(snapshot.unpaidBills, state.currency)}</p>
+              <p className="muted">
+                {hideProtected
+                  ? 'Protected Spaces stay out of sight.'
+                  : `Protected Spaces: ${formatMoney(snapshot.protectedTotal, state.currency)}`}
+              </p>
             </div>
           </div>
         )}

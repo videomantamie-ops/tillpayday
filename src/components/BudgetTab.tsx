@@ -4,7 +4,7 @@ import { BILL_TEMPLATES, BUDGET_CATEGORIES } from '../lib/demo'
 import { defaultPaydayISO, formatShortDate, formatSpendTime } from '../lib/dates'
 import { emptyEft, hasEftDetails, isSampleAccount, SA_BANKS } from '../lib/eft'
 import { formatMoney, parseAmount } from '../lib/money'
-import type { AppState, Bill, BillKind, BudgetCategory, EftDetails, Snapshot } from '../types'
+import type { AppState, Bill, BillKind, BudgetCategory, CustomSpace, EftDetails, Snapshot } from '../types'
 import { EftPaySheet } from './EftPaySheet'
 
 type BillDraft = {
@@ -24,6 +24,11 @@ type Props = {
   onTogglePaid: (id: string) => void
   onMarkPaid: (id: string) => void
   onSetBudget: (category: BudgetCategory, amount: number) => void
+  onSetCushion: (amount: number) => void
+  onAddSpace: (input: { name: string; target: number; protected: boolean }) => void
+  onUpdateSpace: (id: string, patch: Partial<CustomSpace>) => void
+  onDeleteSpace: (id: string) => void
+  onOpenNightOut: () => void
 }
 
 function BankFields({
@@ -120,6 +125,11 @@ export function BudgetTab({
   onTogglePaid,
   onMarkPaid,
   onSetBudget,
+  onSetCushion,
+  onAddSpace,
+  onUpdateSpace,
+  onDeleteSpace,
+  onOpenNightOut,
 }: Props) {
   const [name, setName] = useState('')
   const [amountRaw, setAmountRaw] = useState('')
@@ -129,8 +139,13 @@ export function BudgetTab({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [payingId, setPayingId] = useState<string | null>(null)
   const [budgetDrafts, setBudgetDrafts] = useState<Partial<Record<BudgetCategory, string>>>({})
+  const [cushionDraft, setCushionDraft] = useState<string | null>(null)
+  const [newSpaceOpen, setNewSpaceOpen] = useState(false)
+  const [spaceName, setSpaceName] = useState('')
+  const [spaceTarget, setSpaceTarget] = useState('')
+  const [spaceProtected, setSpaceProtected] = useState(true)
 
-  const protectedAmt = snapshot.unpaidBills
+  const protectedAmt = snapshot.protectedTotal
   const spent = snapshot.allSpent
   const pool = Math.max(0, snapshot.pool)
   const total = Math.max(protectedAmt + spent + pool, 1)
@@ -161,12 +176,116 @@ export function BudgetTab({
     })
   }
 
+  function saveCushion() {
+    const parsed = parseAmount(cushionDraft ?? String(state.janCushion))
+    onSetCushion(parsed ?? 0)
+    setCushionDraft(null)
+  }
+
+  function createSpace() {
+    const target = parseAmount(spaceTarget)
+    if (!spaceName.trim() || target === null || target < 0) return
+    onAddSpace({ name: spaceName.trim(), target, protected: spaceProtected })
+    setSpaceName('')
+    setSpaceTarget('')
+    setSpaceProtected(true)
+    setNewSpaceOpen(false)
+  }
+
   return (
     <div className="tab-page">
+      <section className="spaces-strip" aria-label="Spaces">
+        <article className="space-card">
+          <p className="eyebrow">Bills Space</p>
+          <strong className="money">{formatMoney(snapshot.billsProtected, state.currency)}</strong>
+          <span>Protected bills · Pay via EFT below</span>
+        </article>
+        <article className="space-card">
+          <p className="eyebrow">Night-Out Space</p>
+          <strong className="money">{formatMoney(snapshot.nightReserved, state.currency)}</strong>
+          <span>Linked to your night-out cap</span>
+          <button type="button" className="text-btn" onClick={onOpenNightOut}>
+            Open Night-Out
+          </button>
+        </article>
+        <article className="space-card">
+          <p className="eyebrow">Jan Cushion</p>
+          <strong className="money">{formatMoney(state.janCushion, state.currency)}</strong>
+          <span>Protected savings reserve</span>
+          <div className="budget-edit">
+            <input
+              inputMode="decimal"
+              aria-label="Jan Cushion amount"
+              value={cushionDraft ?? (state.janCushion ? String(state.janCushion) : '')}
+              placeholder="Set cushion"
+              onChange={(event) => setCushionDraft(event.target.value)}
+            />
+            <button type="button" className="copy-btn" onClick={saveCushion}>
+              Save
+            </button>
+          </div>
+        </article>
+        {state.spaces.map((space) => (
+          <article key={space.id} className="space-card">
+            <p className="eyebrow">{space.protected ? 'Protected Space' : 'Space'}</p>
+            <strong>{space.name}</strong>
+            <span className="money">{formatMoney(space.target, state.currency)}</span>
+            <label className="toggle-row">
+              <span>Protected</span>
+              <input
+                type="checkbox"
+                checked={space.protected}
+                onChange={(event) => onUpdateSpace(space.id, { protected: event.target.checked })}
+              />
+            </label>
+            <button type="button" className="text-btn danger" onClick={() => onDeleteSpace(space.id)}>
+              Remove
+            </button>
+          </article>
+        ))}
+        <button type="button" className="space-card space-card-add" onClick={() => setNewSpaceOpen((open) => !open)}>
+          <strong>+ New Space</strong>
+          <span>School Uniforms, Fuel, Holiday</span>
+        </button>
+      </section>
+
+      {newSpaceOpen && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>New Space</h2>
+            <p>Ringfence a pocket with a target amount.</p>
+          </div>
+          <label className="field">
+            <span>Name</span>
+            <input value={spaceName} onChange={(event) => setSpaceName(event.target.value)} placeholder="School Uniforms" />
+          </label>
+          <label className="field">
+            <span>Target amount</span>
+            <input
+              inputMode="decimal"
+              value={spaceTarget}
+              onChange={(event) => setSpaceTarget(event.target.value)}
+              placeholder="800"
+            />
+          </label>
+          <label className="toggle-row">
+            <span>Protected</span>
+            <input
+              type="checkbox"
+              checked={spaceProtected}
+              onChange={(event) => setSpaceProtected(event.target.checked)}
+            />
+          </label>
+          <button type="button" className="btn btn-primary" onClick={createSpace}>
+            Add Space
+          </button>
+        </section>
+      )}
+
       <section className="panel">
         <div className="panel-head">
           <h2>Budget shield</h2>
-          <p>Bills stay reserved until payday.</p>
+          <p>Protected Spaces stay reserved until payday.</p>
         </div>
         <div className="shield-bar" aria-hidden="true">
           <i className="seg-bills" style={{ width: `${protectedPct}%` }} />
@@ -175,7 +294,7 @@ export function BudgetTab({
         </div>
         <ul className="legend">
           <li>
-            <i className="seg-bills" /> Protected bills <strong>{formatMoney(protectedAmt, state.currency)}</strong>
+            <i className="seg-bills" /> Protected Spaces <strong>{formatMoney(protectedAmt, state.currency)}</strong>
           </li>
           <li>
             <i className="seg-spent" /> Spent so far <strong>{formatMoney(spent, state.currency)}</strong>
@@ -186,7 +305,7 @@ export function BudgetTab({
         </ul>
         {snapshot.deficit > 0 && (
           <div className="banner banner-danger" role="alert">
-            Deficit of {formatMoney(snapshot.deficit, state.currency)}. Unpaid bills are bigger than your current balance.
+            Deficit of {formatMoney(snapshot.deficit, state.currency)}. Protected Spaces are bigger than your current balance.
           </div>
         )}
       </section>

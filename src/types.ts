@@ -59,6 +59,13 @@ export type NightOutState = {
 
 export type CategoryBudgets = Record<BudgetCategory, number>
 
+export type CustomSpace = {
+  id: string
+  name: string
+  target: number
+  protected: boolean
+}
+
 export type AppState = {
   onboarded: boolean
   currency: CurrencyCode
@@ -68,7 +75,11 @@ export type AppState = {
   spends: Spend[]
   nightOut: NightOutState
   hideShareAmounts: boolean
+  hideProtectedMoney: boolean
   categoryBudgets: CategoryBudgets
+  billsReserve: number
+  janCushion: number
+  spaces: CustomSpace[]
 }
 
 export type ScoreBand = 'safe' | 'tight' | 'danger'
@@ -89,4 +100,9 @@ export type Snapshot = {
   band: ScoreBand
   capRemaining: number
   capUsedRatio: number
+  billsProtected: number
+  nightReserved: number
+  cushion: number
+  customProtected: number
+  protectedTotal: number
 }

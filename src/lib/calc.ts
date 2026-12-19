@@ -1,6 +1,13 @@
 import type { AppState, BudgetCategory, ScoreBand, Snapshot, Spend, SpendCategory } from '../types'
 import { daysUntil, isSameLocalDay } from './dates'
 import { clampMoney } from './money'
+import {
+  billsProtectedAmount,
+  customProtectedTotal,
+  nightReservedAmount,
+  protectedTotal,
+  spendablePool,
+} from './spaces'
 
 export function unpaidBillsTotal(state: AppState): number {
   return clampMoney(state.bills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0))
@@ -94,7 +101,12 @@ export function survivalScore(state: AppState, pool: number, daysLeft: number, d
 export function buildSnapshot(state: AppState, now = new Date()): Snapshot {
   const unpaidBills = unpaidBillsTotal(state)
   const paidBills = paidBillsTotal(state)
-  const pool = clampMoney(state.balance - unpaidBills)
+  const billsProtected = billsProtectedAmount(state)
+  const nightReserved = nightReservedAmount(state)
+  const cushion = Math.max(0, state.janCushion)
+  const customProtected = customProtectedTotal(state.spaces)
+  const reserved = protectedTotal(state)
+  const pool = spendablePool(state)
   const daysLeft = daysUntil(state.paydayDate, now)
   const paydayPassed = daysLeft < 0
   const paydayToday = daysLeft === 0
@@ -123,6 +135,11 @@ export function buildSnapshot(state: AppState, now = new Date()): Snapshot {
     band: scoreBand(score),
     capRemaining,
     capUsedRatio,
+    billsProtected,
+    nightReserved,
+    cushion,
+    customProtected,
+    protectedTotal: reserved,
   }
 }
 

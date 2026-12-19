@@ -4,7 +4,7 @@ import { HomeIcon, MoonIcon, ShareIcon, ShieldIcon } from './Icons'
 const TABS: { id: TabId; label: string; icon: typeof HomeIcon }[] = [
   { id: 'home', label: 'Home', icon: HomeIcon },
   { id: 'nightout', label: 'Night-Out', icon: MoonIcon },
-  { id: 'budget', label: 'Budget', icon: ShieldIcon },
+  { id: 'budget', label: 'Spaces', icon: ShieldIcon },
   { id: 'share', label: 'Share', icon: ShareIcon },
 ]
 

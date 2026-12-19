@@ -1,4 +1,14 @@
-import type { AppState, Bill, BudgetCategory, CategoryBudgets, CurrencyCode, EftDetails, NightCharge, Spend } from '../types'
+import type {
+  AppState,
+  Bill,
+  BudgetCategory,
+  CategoryBudgets,
+  CurrencyCode,
+  CustomSpace,
+  EftDetails,
+  NightCharge,
+  Spend,
+} from '../types'
 import { EMPTY_BUDGETS, emptyState } from './demo'
 import { emptyEft } from './eft'
 import { defaultPaydayISO, parseISODate } from './dates'
@@ -84,6 +94,19 @@ function sanitizeCharge(raw: unknown): NightCharge | null {
   }
 }
 
+function sanitizeSpace(raw: unknown): CustomSpace | null {
+  if (!raw || typeof raw !== 'object') return null
+  const space = raw as Partial<CustomSpace>
+  const name = asString(space.name).trim()
+  if (!name) return null
+  return {
+    id: asString(space.id, `space_${Math.random().toString(36).slice(2, 8)}`),
+    name,
+    target: Math.max(0, asNumber(space.target)),
+    protected: space.protected !== false,
+  }
+}
+
 function sanitizeBudgets(raw: unknown): CategoryBudgets {
   const next = { ...EMPTY_BUDGETS }
   if (!raw || typeof raw !== 'object') return next
@@ -126,7 +149,13 @@ export function sanitizeState(raw: unknown): AppState {
         : [],
     },
     hideShareAmounts: Boolean(data.hideShareAmounts),
+    hideProtectedMoney: Boolean(data.hideProtectedMoney),
     categoryBudgets: sanitizeBudgets(data.categoryBudgets),
+    billsReserve: Math.max(0, asNumber(data.billsReserve)),
+    janCushion: Math.max(0, asNumber(data.janCushion)),
+    spaces: Array.isArray(data.spaces)
+      ? data.spaces.map(sanitizeSpace).filter((space): space is CustomSpace => Boolean(space))
+      : [],
   }
 }
 
