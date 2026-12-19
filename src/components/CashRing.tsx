@@ -10,13 +10,13 @@ export function CashRing({ percent }: Props) {
   return (
     <div className="cash-ring">
       <svg viewBox="0 0 112 112" width="112" height="112" aria-label={`${percent} percent cash remaining`}>
-        <circle cx="56" cy="56" r={radius} fill="none" stroke="#E5E7EB" strokeWidth="10" />
+        <circle className="cash-ring-track" cx="56" cy="56" r={radius} fill="none" strokeWidth="10" />
         <circle
           cx="56"
           cy="56"
           r={radius}
           fill="none"
-          stroke="#11183C"
+          stroke="#7C3AED"
           strokeWidth="10"
           strokeLinecap="round"
           strokeDasharray={circ}

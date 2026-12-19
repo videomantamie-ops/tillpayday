@@ -126,7 +126,7 @@ export function EftPaySheet({ bill, currency, onClose, onConfirmPaid }: Props) {
           {copied === 'all' ? 'Copied!' : 'Copy All EFT Details'}
         </button>
         <button type="button" className="btn btn-primary" onClick={onConfirmPaid}>
-          I've Paid via My Bank App — Mark Paid
+          Mark Paid
         </button>
         <button type="button" className="btn btn-ghost" onClick={onClose}>
           Close

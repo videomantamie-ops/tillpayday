@@ -24,7 +24,26 @@ export default function App() {
   const [shareOpen, setShareOpen] = useState(false)
   const [banner, setBanner] = useState('')
   const [homeEpoch, setHomeEpoch] = useState(0)
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('tillpayday.theme') === 'light' ? 'light' : 'dark'
+    } catch {
+      return 'dark'
+    }
+  })
   const mainRef = useRef<HTMLElement>(null)
+
+  function toggleTheme() {
+    setTheme((current) => {
+      const next = current === 'dark' ? 'light' : 'dark'
+      try {
+        localStorage.setItem('tillpayday.theme', next)
+      } catch {
+        // Theme preference is optional.
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     mainRef.current?.scrollTo(0, 0)
@@ -57,30 +76,32 @@ export default function App() {
 
   return (
     <div className="desktop-stage">
-      <div className="app-shell">
+      <div className={`app-shell theme-${theme}`}>
         {banner && (
           <div className="push-banner" role="status">
             {banner}
           </div>
         )}
         <header className="topbar kit-topbar">
-          <div className="brand-lockup">
-            <span className="brand-mark">T<i /></span>
-            <p className="brand">TillPayday</p>
+          <p className="brand">TillPayday</p>
+          <div className="header-actions">
+            <label className="currency-switch">
+              <span className="sr-only">Currency</span>
+              <select
+                value={app.state.currency}
+                onChange={(event) => app.setCurrency(event.target.value as typeof app.state.currency)}
+              >
+                {CURRENCIES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label="Toggle light or dark mode">
+              {theme === 'dark' ? '☀' : '☾'}
+            </button>
           </div>
-          <label className="currency-switch">
-            <span className="sr-only">Currency</span>
-            <select
-              value={app.state.currency}
-              onChange={(event) => app.setCurrency(event.target.value as typeof app.state.currency)}
-            >
-              {CURRENCIES.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
         </header>
 
         <main className="app-main" ref={mainRef}>
@@ -97,6 +118,7 @@ export default function App() {
               snapshot={app.snapshot}
               onOpenPay={() => setTab('pay')}
               onOpenNightOut={() => setTab('nightout')}
+              onOpenSpaces={() => setTab('budget')}
               onLogSpend={app.logSpend}
               onSetBudget={app.setCategoryBudget}
               onConfirmSms={(input) => {

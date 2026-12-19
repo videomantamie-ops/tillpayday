@@ -29,6 +29,7 @@ function billIcon(bill: Bill) {
 
 export function PayTab({ state, snapshot, onTogglePaid, onMarkPaid, onNewPayday }: Props) {
   const [payingId, setPayingId] = useState<string | null>(null)
+  const [segment, setSegment] = useState<'due' | 'paid'>('due')
   const due = state.bills.filter((bill) => !bill.paid)
   const paid = state.bills.filter((bill) => bill.paid)
   const payingBill = state.bills.find((bill) => bill.id === payingId) ?? null
@@ -74,19 +75,17 @@ export function PayTab({ state, snapshot, onTogglePaid, onMarkPaid, onNewPayday 
         </div>
         <button type="button" className="navy-btn" onClick={onNewPayday}>↻ New Payday</button>
       </section>
-      <section className="kit-card">
-        <div className="kit-card-head">
-          <h2>Due</h2>
-          <span className="amber-pill">{due.length} to pay</span>
-        </div>
-        {due.map((bill) => row(bill, false))}
-      </section>
-      <section className="kit-card">
-        <div className="kit-card-head">
-          <h2>Paid</h2>
-          <span className="mint-pill">{paid.length} done</span>
-        </div>
-        {paid.map((bill) => row(bill, true))}
+      <div className="segment-toggle">
+        <button type="button" className={segment === 'due' ? 'is-on' : ''} onClick={() => setSegment('due')}>
+          Due · {due.length}
+        </button>
+        <button type="button" className={segment === 'paid' ? 'is-on' : ''} onClick={() => setSegment('paid')}>
+          Paid · {paid.length}
+        </button>
+        <button type="button" className="new-payday-pill" onClick={onNewPayday}>New Payday</button>
+      </div>
+      <section className="kit-card folder-card">
+        {(segment === 'due' ? due : paid).map((bill) => row(bill, segment === 'paid'))}
       </section>
       {payingBill && (
         <EftPaySheet
