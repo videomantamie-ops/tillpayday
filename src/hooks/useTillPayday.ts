@@ -1,0 +1,331 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { buildSnapshot, isLockActive } from '../lib/calc'
+import { demoDecemberState, emptyState } from '../lib/demo'
+import { uid } from '../lib/ids'
+import { clampMoney } from '../lib/money'
+import { nextLockUntil } from '../lib/dates'
+import { clearState, loadState, saveState } from '../lib/storage'
+import { emptyEft } from '../lib/eft'
+import type { AppState, Bill, BillKind, BudgetCategory, CurrencyCode, EftDetails, SpendCategory } from '../types'
+
+export type ChargeResult = {
+  status: 'approved' | 'declined' | 'warning' | 'invalid'
+  message: string
+  remainingBalance: number
+  usedRatio: number
+}
+
+export function useTillPayday() {
+  const [state, setState] = useState<AppState>(() => loadState())
+  const [now, setNow] = useState(() => Date.now())
+  const stateRef = useRef(state)
+
+  useEffect(() => {
+    stateRef.current = state
+    saveState(state)
+  }, [state])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const snapshot = useMemo(() => buildSnapshot(state, new Date(now)), [state, now])
+  const lockActive = isLockActive(state.nightOut.lockUntil, now)
+
+  const commit = useCallback((next: AppState) => {
+    stateRef.current = next
+    setState(next)
+  }, [])
+
+  const update = useCallback((patch: Partial<AppState> | ((current: AppState) => AppState)) => {
+    setState((current) => {
+      const next = typeof patch === 'function' ? patch(current) : { ...current, ...patch }
+      stateRef.current = next
+      return next
+    })
+  }, [])
+
+  const setCurrency = useCallback((currency: CurrencyCode) => update({ currency }), [update])
+  const setBalance = useCallback((balance: number) => update({ balance: clampMoney(balance) }), [update])
+  const setPaydayDate = useCallback((paydayDate: string) => update({ paydayDate }), [update])
+  const setHideShareAmounts = useCallback(
+    (hideShareAmounts: boolean) => update({ hideShareAmounts }),
+    [update],
+  )
+
+  const completeOnboarding = useCallback(() => update({ onboarded: true }), [update])
+
+  const loadDemo = useCallback(() => {
+    commit(demoDecemberState())
+  }, [commit])
+
+  const resetAll = useCallback(() => {
+    clearState()
+    commit(emptyState())
+  }, [commit])
+
+  const addBill = useCallback((input: { name: string; amount: number; dueDate: string; kind: BillKind; eft?: EftDetails }) => {
+    const bill: Bill = {
+      id: uid('bill'),
+      name: input.name.trim(),
+      amount: Math.max(0, clampMoney(input.amount)),
+      dueDate: input.dueDate,
+      paid: false,
+      paidAt: null,
+      kind: input.kind,
+      eft: input.eft ?? emptyEft(),
+    }
+    if (!bill.name) return
+    update((current) => ({ ...current, bills: [...current.bills, bill] }))
+  }, [update])
+
+  const updateBill = useCallback((id: string, patch: Partial<Bill>) => {
+    update((current) => ({
+      ...current,
+      bills: current.bills.map((bill) =>
+        bill.id === id
+          ? {
+              ...bill,
+              ...patch,
+              amount: patch.amount === undefined ? bill.amount : Math.max(0, clampMoney(patch.amount)),
+              name: patch.name === undefined ? bill.name : patch.name,
+              eft: patch.eft ? { ...bill.eft, ...patch.eft } : bill.eft,
+            }
+          : bill,
+      ),
+    }))
+  }, [update])
+
+  const deleteBill = useCallback((id: string) => {
+    update((current) => ({ ...current, bills: current.bills.filter((bill) => bill.id !== id) }))
+  }, [update])
+
+  const toggleBillPaid = useCallback((id: string) => {
+    update((current) => {
+      const bill = current.bills.find((item) => item.id === id)
+      if (!bill) return current
+      const nextPaid = !bill.paid
+      const balance = clampMoney(current.balance + (nextPaid ? -bill.amount : bill.amount))
+      return {
+        ...current,
+        balance,
+        bills: current.bills.map((item) =>
+          item.id === id ? { ...item, paid: nextPaid, paidAt: nextPaid ? Date.now() : null } : item,
+        ),
+      }
+    })
+  }, [update])
+
+  const logSpend = useCallback(
+    (input: { amount: number; category: SpendCategory; note?: string; enforceNightCap?: boolean }) => {
+      const current = stateRef.current
+      const amount = clampMoney(input.amount)
+      if (amount <= 0) return { ok: false as const, reason: 'Enter an amount above zero.' }
+
+      if (input.category === 'nightout' && input.enforceNightCap !== false && current.nightOut.cap > 0) {
+        const remaining = clampMoney(current.nightOut.cap - current.nightOut.spent)
+        if (amount - remaining > 0.001) {
+          return {
+            ok: false as const,
+            reason: `Night-out cap only has ${remaining.toFixed(2)} left. Open Night-Out to review the guard.`,
+          }
+        }
+      }
+
+      const spend = {
+        id: uid('spend'),
+        amount,
+        category: input.category,
+        note: input.note?.trim() ?? '',
+        createdAt: Date.now(),
+      }
+
+      setState((prev) => {
+        const nightOut =
+          input.category === 'nightout'
+            ? {
+                ...prev.nightOut,
+                spent: clampMoney(prev.nightOut.spent + amount),
+              }
+            : prev.nightOut
+
+        const next = {
+          ...prev,
+          onboarded: true,
+          balance: clampMoney(prev.balance - amount),
+          spends: [spend, ...prev.spends].slice(0, 80),
+          nightOut,
+        }
+        stateRef.current = next
+        return next
+      })
+
+      return { ok: true as const }
+    },
+    [],
+  )
+
+  const setNightCap = useCallback((cap: number) => {
+    const current = stateRef.current
+    const nextCap = Math.max(0, clampMoney(cap))
+    if (isLockActive(current.nightOut.lockUntil) && nextCap > current.nightOut.cap) {
+      return {
+        ok: false as const,
+        reason: 'Lock Active. You can lower the cap, but you cannot raise it until morning.',
+      }
+    }
+    update((prev) => ({ ...prev, nightOut: { ...prev.nightOut, cap: nextCap } }))
+    return { ok: true as const }
+  }, [update])
+
+  const enableNightLock = useCallback(() => {
+    update((current) => ({
+      ...current,
+      nightOut: { ...current.nightOut, lockUntil: nextLockUntil() },
+    }))
+  }, [update])
+
+  const simulateCharge = useCallback((label: string, amountRaw: number): ChargeResult => {
+    const current = stateRef.current
+    const amount = clampMoney(amountRaw)
+    if (amount <= 0) {
+      return {
+        status: 'invalid',
+        message: 'Enter a charge above zero.',
+        remainingBalance: current.balance,
+        usedRatio: 0,
+      }
+    }
+
+    const cap = current.nightOut.cap
+    if (cap <= 0) {
+      return {
+        status: 'invalid',
+        message: 'Set a night-out cap before tapping the demo card.',
+        remainingBalance: current.balance,
+        usedRatio: 0,
+      }
+    }
+
+    const nextSpent = clampMoney(current.nightOut.spent + amount)
+    const chargeBase = {
+      id: uid('chg'),
+      label,
+      amount,
+      createdAt: Date.now(),
+    }
+
+    if (nextSpent - cap > 0.001) {
+      setState((prev) => {
+        const next = {
+          ...prev,
+          nightOut: {
+            ...prev.nightOut,
+            charges: [{ ...chargeBase, declined: true }, ...prev.nightOut.charges].slice(0, 40),
+          },
+        }
+        stateRef.current = next
+        return next
+      })
+      return {
+        status: 'declined',
+        message: 'DECLINED — Night-Out Cap Reached!',
+        remainingBalance: current.balance,
+        usedRatio: current.nightOut.spent / cap,
+      }
+    }
+
+    const usedRatio = nextSpent / cap
+    const warning = usedRatio >= 0.8
+    setState((prev) => {
+      const next = {
+        ...prev,
+        onboarded: true,
+        balance: clampMoney(prev.balance - amount),
+        spends: [
+          {
+            id: uid('spend'),
+            amount,
+            category: 'nightout' as const,
+            note: label,
+            createdAt: Date.now(),
+          },
+          ...prev.spends,
+        ].slice(0, 80),
+        nightOut: {
+          ...prev.nightOut,
+          spent: clampMoney(prev.nightOut.spent + amount),
+          charges: [{ ...chargeBase, declined: false }, ...prev.nightOut.charges].slice(0, 40),
+        },
+      }
+      stateRef.current = next
+      return next
+    })
+
+    return {
+      status: warning ? 'warning' : 'approved',
+      message: warning
+        ? `80% Warning: ${Math.round(usedRatio * 100)}% of tonight's cap is gone.`
+        : `${label} approved.`,
+      remainingBalance: clampMoney(current.balance - amount),
+      usedRatio,
+    }
+  }, [])
+
+  const markBillPaid = useCallback((id: string) => {
+    update((current) => {
+      const bill = current.bills.find((item) => item.id === id)
+      if (!bill || bill.paid) return current
+      return {
+        ...current,
+        balance: clampMoney(current.balance - bill.amount),
+        bills: current.bills.map((item) =>
+          item.id === id ? { ...item, paid: true, paidAt: Date.now() } : item,
+        ),
+      }
+    })
+  }, [update])
+
+  const setCategoryBudget = useCallback((category: BudgetCategory, amount: number) => {
+    update((current) => ({
+      ...current,
+      categoryBudgets: {
+        ...current.categoryBudgets,
+        [category]: Math.max(0, clampMoney(amount)),
+      },
+    }))
+  }, [update])
+
+  const resetNightSpent = useCallback(() => {
+    update((current) => ({
+      ...current,
+      nightOut: { ...current.nightOut, spent: 0, charges: [] },
+    }))
+  }, [update])
+
+  return {
+    state,
+    snapshot,
+    lockActive,
+    now,
+    setCurrency,
+    setBalance,
+    setPaydayDate,
+    setHideShareAmounts,
+    completeOnboarding,
+    loadDemo,
+    resetAll,
+    addBill,
+    updateBill,
+    deleteBill,
+    toggleBillPaid,
+    markBillPaid,
+    setCategoryBudget,
+    logSpend,
+    setNightCap,
+    enableNightLock,
+    simulateCharge,
+    resetNightSpent,
+  }
+}
