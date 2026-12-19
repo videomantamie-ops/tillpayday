@@ -166,7 +166,7 @@ export function BudgetTab({
       <section className="panel">
         <div className="panel-head">
           <h2>Budget shield</h2>
-          <p>Protected bills stay reserved until payday.</p>
+          <p>Bills stay reserved until payday.</p>
         </div>
         <div className="shield-bar" aria-hidden="true">
           <i className="seg-bills" style={{ width: `${protectedPct}%` }} />
@@ -194,7 +194,7 @@ export function BudgetTab({
       <section className="panel">
         <div className="panel-head">
           <h2>Category budgets</h2>
-          <p>Cycle caps for this payday stretch. Bars move as soon as you log a spend on Home or Night-Out.</p>
+          <p>Caps for this payday stretch.</p>
         </div>
         <ul className="budget-list">
           {BUDGET_CATEGORIES.map((category) => {
@@ -243,8 +243,8 @@ export function BudgetTab({
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Untouchable bills & EFT payees</h2>
-          <p>Keep the shield intact, then copy payee details into your bank app.</p>
+          <h2>Bills & EFT</h2>
+          <p>Copy payee details into your bank app.</p>
         </div>
         <p className="privacy-note">
           EFT beneficiary details stay locally on this device in localStorage and never leave your phone. TillPayday
@@ -299,9 +299,15 @@ export function BudgetTab({
                           Pay via EFT
                         </button>
                       )}
-                      <button type="button" className="text-btn" onClick={() => onTogglePaid(bill.id)}>
-                        {bill.paid ? 'Undo paid' : 'Mark paid'}
-                      </button>
+                      {bill.paid ? (
+                        <button type="button" className="paid-pill" onClick={() => onTogglePaid(bill.id)}>
+                          Paid
+                        </button>
+                      ) : (
+                        <button type="button" className="text-btn" onClick={() => onTogglePaid(bill.id)}>
+                          Mark paid
+                        </button>
+                      )}
                       <button type="button" className="text-btn" onClick={() => setEditingId(bill.id)}>
                         Edit
                       </button>

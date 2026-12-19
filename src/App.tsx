@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BottomNav } from './components/BottomNav'
 import { BudgetTab } from './components/BudgetTab'
 import { HomeTab } from './components/HomeTab'
@@ -13,22 +13,17 @@ export default function App() {
   const [tab, setTab] = useState<TabId>('home')
   const [confirmReset, setConfirmReset] = useState(false)
   const [homeEpoch, setHomeEpoch] = useState(0)
+  const mainRef = useRef<HTMLElement>(null)
 
-  const title = useMemo(() => {
-    if (tab === 'nightout') return 'Night-Out Guard'
-    if (tab === 'budget') return 'Budget & Pay'
-    if (tab === 'share') return 'Survival Card'
-    return 'TillPayday'
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0)
   }, [tab])
 
   return (
     <div className="desktop-stage">
       <div className="app-shell">
         <header className="topbar">
-          <div>
-            <p className="brand">TillPayday</p>
-            <h1>{title}</h1>
-          </div>
+          <p className="brand">TillPayday</p>
           <label className="currency-switch">
             <span className="sr-only">Currency</span>
             <select
@@ -44,7 +39,7 @@ export default function App() {
           </label>
         </header>
 
-        <main className="app-main">
+        <main className="app-main" ref={mainRef}>
           {tab === 'home' && (
             <HomeTab
               key={homeEpoch}
@@ -53,10 +48,10 @@ export default function App() {
               onBalance={app.setBalance}
               onPayday={app.setPaydayDate}
               onLogSpend={app.logSpend}
-                onLoadDemo={() => {
-                  app.loadDemo()
-                  setHomeEpoch((value) => value + 1)
-                }}
+              onLoadDemo={() => {
+                app.loadDemo()
+                setHomeEpoch((value) => value + 1)
+              }}
               onReset={() => setConfirmReset(true)}
               onOpenBills={() => setTab('budget')}
             />

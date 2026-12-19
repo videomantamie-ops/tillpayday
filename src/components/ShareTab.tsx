@@ -66,11 +66,11 @@ export function ShareTab({ state, snapshot, onToggleHide }: Props) {
     <div className="tab-page">
       <section className="panel">
         <div className="panel-head">
-          <h2>Share & export</h2>
-          <p>Screenshot-ready, with a privacy switch for WhatsApp and TikTok.</p>
+          <h2>Share</h2>
+          <p>Screenshot-ready, with a privacy switch.</p>
         </div>
         <label className="toggle-row">
-          <span>Hide exact amounts</span>
+          <span>Hide amounts</span>
           <input
             type="checkbox"
             checked={hidden}

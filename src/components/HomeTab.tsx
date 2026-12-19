@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { SPEND_CATEGORIES } from '../lib/demo'
 import { formatShortDate } from '../lib/dates'
+import { bandLabel } from '../lib/calc'
 import { formatDaily, formatMoney, parseAmount } from '../lib/money'
 import type { AppState, Snapshot, SpendCategory } from '../types'
-import { ScoreRing } from './ScoreRing'
 
 type Props = {
   state: AppState
@@ -57,27 +57,29 @@ export function HomeTab({
         <div className="hero-top">
           <div>
             <p className="eyebrow">Daily Safe-to-Spend</p>
-            <p className="hero-amount">{formatDaily(snapshot.daily, state.currency)}</p>
+            <p className="hero-amount money">{formatDaily(snapshot.daily, state.currency)}</p>
             <p className="hero-sub">
               {snapshot.deficit > 0
                 ? 'Bills already exceed your balance'
-                : `${formatMoney(Math.max(0, snapshot.pool), state.currency)} left after bills · ${snapshot.daysForMath} day${snapshot.daysForMath === 1 ? '' : 's'}`}
+                : `${formatMoney(Math.max(0, snapshot.pool), state.currency)} left after bills`}
             </p>
           </div>
-          <ScoreRing score={snapshot.score} band={snapshot.band} />
+          <span className={`status-pill band-${snapshot.band}`}>
+            {snapshot.band === 'danger' ? 'Danger Zone' : bandLabel(snapshot.band)} · {snapshot.score}
+          </span>
         </div>
         <div className="hero-metrics">
           <div>
-            <span>Days till payday</span>
+            <span>Days Left</span>
             <strong>{snapshot.paydayPassed ? 'Passed' : snapshot.paydayToday ? 'Today' : snapshot.daysLeft}</strong>
           </div>
           <div>
-            <span>Today's spent</span>
-            <strong>{formatMoney(snapshot.todaySpent, state.currency)}</strong>
+            <span>Today</span>
+            <strong className="money">{formatMoney(snapshot.todaySpent, state.currency)}</strong>
           </div>
           <div>
             <span>Balance</span>
-            <strong>{formatMoney(state.balance, state.currency)}</strong>
+            <strong className="money">{formatMoney(state.balance, state.currency)}</strong>
           </div>
         </div>
       </section>
@@ -104,7 +106,7 @@ export function HomeTab({
       <section className="panel">
         <div className="panel-head">
           <h2>Quick spend</h2>
-          <p>One thumb. Live math.</p>
+          <p>Log it in one tap.</p>
         </div>
         <label className="field">
           <span>Amount</span>

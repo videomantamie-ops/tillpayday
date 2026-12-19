@@ -70,7 +70,7 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
       <section className="panel">
         <div className="panel-head">
           <h2>Night-Out Cap</h2>
-          <p>Set the ceiling before the music gets loud.</p>
+          <p>Set a ceiling before you go out.</p>
         </div>
         <label className="field">
           <span>Event spending cap</span>
@@ -129,7 +129,7 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
       <section className="panel">
         <div className="panel-head">
           <h2>Before You Spend</h2>
-          <p>See the payday damage before you swipe.</p>
+          <p>Preview the hit to your daily number.</p>
         </div>
         <label className="field">
           <span>Planned spend</span>
@@ -247,14 +247,16 @@ export function NightOutTab({ state, snapshot, lockActive, onSetCap, onEnableLoc
 
       {declined && (
         <div className="decline-screen" role="alertdialog" aria-modal="true" aria-labelledby="decline-title">
-          <p className="eyebrow">Night-Out Guard</p>
-          <h2 id="decline-title">DECLINED — Night-Out Cap Reached!</h2>
-          <p>
-            Your remaining {formatMoney(declined.remainingBalance, state.currency)} is safe.
-          </p>
-          <button type="button" className="btn btn-primary" onClick={() => setDeclined(null)}>
-            Back to safety
-          </button>
+          <div className="decline-card">
+            <p className="eyebrow">Night-Out Guard</p>
+            <h2 id="decline-title">Declined — Cap Reached</h2>
+            <p>
+              Your remaining {formatMoney(declined.remainingBalance, state.currency)} is safe.
+            </p>
+            <button type="button" className="btn btn-primary" onClick={() => setDeclined(null)}>
+              Back to safety
+            </button>
+          </div>
         </div>
       )}
     </div>
